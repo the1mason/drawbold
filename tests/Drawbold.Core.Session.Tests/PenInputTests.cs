@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using Drawbold.Core.Protocol;
 using Drawbold.Core.Session.Pen;
 
 namespace Drawbold.Core.Session.Tests;

@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using Drawbold.Core.Protocol;
+using Drawbold.Core.Session.Pen;
+using Drawbold.Core.Session.Sessions;
+using Drawbold.Core.Transport;
+
+namespace Drawbold.Core.Session.Tests;
+
+/// <summary>Runs whole sessions over a local socket against a fake tablet.</summary>
+public sealed class SessionTests : IDisposable
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
+    private static readonly HelloAck Ack = new(ProtocolVersion.Current, "test", 2800, 1752);
+    private static readonly PenSample Touch = new(0.5f, 0.5f, 0.5f, 0, 0, true, false);
+
+    private readonly FakeTransport _transport = new();
+    private readonly Recorder _recorder = new();
+    private readonly SessionRunner _runner;
+
+    public SessionTests()
+    {
+        _runner = new SessionRunner(_transport, new PenInput(_recorder, () => new DesktopArea(0, 0, 100, 100)), "test");
+        _runner.StatusChanged += status => _recorder.Log.Add(status.Text);
+    }
+
+    public void Dispose()
+    {
+        _runner.Dispose();
+        _transport.Dispose();
+    }
+
+    [Fact]
+    public void Pen_input_reaches_the_injector_and_a_lost_connection_releases_it()
+    {
+        using var tablet = Connect();
+        tablet.SendSamples(Touch, Touch);
+        Expect("enter", "Down", "Drag");
+
+        tablet.Dispose();
+
+        Expect("Up", "leave", "Open Drawbold on the tablet");
+    }
+
+    [Fact]
+    public void Quitting_mid_stroke_releases_the_pen()
+    {
+        using var tablet = Connect();
+        tablet.SendSamples(Touch);
+        Expect("enter", "Down");
+
+        _runner.Dispose();
+
+        Expect("Up", "leave");
+    }
+
+    [Fact]
+    public void Reconnects_after_goodbye()
+    {
+        using (var tablet = Connect())
+        {
+            tablet.Messages.Write(default(Bye));
+            Expect("Open Drawbold on the tablet");
+        }
+
+        using var again = Accept();
+        Expect("Connected (2800×1752)");
+    }
+
+    [Fact]
+    public void Sends_pings_after_the_handshake()
+    {
+        using var tablet = Connect();
+
+        Assert.Equal(MessageType.Ping, tablet.Messages.Read(out _));
+    }
+
+    [Fact]
+    public void Unknown_messages_are_skipped()
+    {
+        using var tablet = Connect();
+        tablet.Stream.Write([99, 0, 0, 0, 2, 0, 0, 0, 1, 2]);
+        tablet.SendSamples(Touch);
+
+        Expect("enter", "Down");
+    }
+
+    [Fact]
+    public void Malformed_message_ends_the_session_with_an_error()
+    {
+        using var tablet = Connect();
+        tablet.Stream.Write([17, 0, 0, 0, 1, 0, 0, 0, 0]);
+
+        Expect("A message is too short.");
+        while (true)
+        {
+            var type = tablet.Messages.Read(out var payload);
+            if (type != MessageType.Ping)
+            {
+                Assert.Equal(MessageType.Error, type);
+                Assert.Equal(ErrorCode.Malformed, ErrorMessage.Decode(payload).Code);
+                break;
+            }
+        }
+    }
+
+    [Fact]
+    public void Different_major_version_is_explained_on_both_sides()
+    {
+        _runner.Start();
+        using var tablet = Accept(Ack with { Version = new ProtocolVersion(9, 0) });
+
+        Assert.Equal(MessageType.Error, tablet.Messages.Read(out var payload));
+        var error = ErrorMessage.Decode(payload);
+        Assert.Equal(ErrorCode.VersionMismatch, error.Code);
+        Expect(error.Text);
+    }
+
+    private FakeTablet Connect()
+    {
+        _runner.Start();
+        var tablet = Accept();
+        Expect("Connected (2800×1752)");
+        return tablet;
+    }
+
+    private FakeTablet Accept(HelloAck? ack = null)
+    {
+        var tablet = new FakeTablet(_transport.Accept());
+        Assert.Equal(MessageType.Hello, tablet.Messages.Read(out _));
+        tablet.Messages.Write(ack ?? Ack);
+        return tablet;
+    }
+
+    private void Expect(params string[] entries)
+    {
+        foreach (var entry in entries)
+        {
+            Assert.True(_recorder.Log.TryTake(out var actual, Timeout), $"Timed out waiting for: {entry}");
+            Assert.Equal(entry, actual);
+        }
+    }
+
+    private sealed class FakeTablet(Stream stream) : IDisposable
+    {
+        public Stream Stream => stream;
+
+        public MessageStream Messages { get; } = new(stream);
+
+        public void SendSamples(params PenSample[] samples)
+        {
+            var buffer = new byte[MessageHeader.Size + PenSamplesMessage.MaxLength];
+            var length = PenSamplesMessage.Encode(samples, buffer.AsSpan(MessageHeader.Size));
+            new MessageHeader(MessageType.PenSamples, length).Encode(buffer);
+            stream.Write(buffer, 0, MessageHeader.Size + length);
+        }
+
+        public void Dispose() => stream.Dispose();
+    }
+
+    private sealed class FakeTransport : ITransport, IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+
+        public FakeTransport() => _listener.Start();
+
+        public DeviceInfo? FindDevice() => new("fake");
+
+        public Stream OpenInput(DeviceInfo device)
+        {
+            var client = new TcpClient();
+            client.Connect((IPEndPoint)_listener.LocalEndpoint);
+            return client.GetStream();
+        }
+
+        public NetworkStream Accept()
+        {
+            var accepted = _listener.AcceptSocketAsync();
+            Assert.True(accepted.Wait(Timeout), "The host did not connect");
+            return new NetworkStream(accepted.Result, ownsSocket: true) { ReadTimeout = (int)Timeout.TotalMilliseconds };
+        }
+
+        public void Dispose() => _listener.Dispose();
+    }
+
+    private sealed class Recorder : IInputInjector
+    {
+        public BlockingCollection<string> Log { get; } = [];
+
+        public void SetProximity(bool inRange) => Log.Add(inRange ? "enter" : "leave");
+
+        public void Inject(in PenEvent penEvent) => Log.Add(penEvent.Phase.ToString());
+    }
+}

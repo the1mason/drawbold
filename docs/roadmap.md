@@ -36,6 +36,8 @@ flowchart TD
 
 ## Phase 1 · Pen input over ADB
 
+**Status:** done, 2026-12-23. Results are in [testing.md](testing.md).
+
 **Goal:** prove pen compatibility, the most compatibility-sensitive part, before any video work. The tablet works as a graphics tablet mapped onto the main Mac display.
 
 - `docs/protocol.md` v0: framing, handshake, clock sync, pen messages; shared test vectors.

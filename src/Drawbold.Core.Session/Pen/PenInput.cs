@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using Drawbold.Core.Protocol;
+
 namespace Drawbold.Core.Session.Pen;
 
 /// <summary>An area of the desktop in its global coordinates.</summary>

@@ -93,8 +93,8 @@ These are handled entirely in the Android app; the host needs no changes for the
 
 | ID | Requirement | Acceptance |
 |---|---|---|
-| FR-27 | Drawing with fingers can be enabled in the Android app (off by default). | On: a finger draws in Krita. Off: a finger never draws. |
-| FR-28 | The user can zoom in on the virtual display on the tablet, and pan while zoomed. This magnifies the picture on the tablet only; the Mac's display mode and resolution do not change. | Zoom in, pan and return to 1:1; the pen still hits the exact spot under its tip at every zoom level (FR-10). |
+| FR-27 | Drawing with fingers can be enabled in the Android app (off by default). A finger acts as a mouse: position and left button, no pressure or tilt. | On: a finger draws in Krita as a mouse does. Off: a finger never draws. |
+| FR-28 | The user can zoom in on the virtual display on the tablet, and pan while zoomed. This magnifies the picture on the tablet only; the Mac's display mode and resolution do not change. With finger drawing on, one finger draws and two fingers zoom and pan. | Zoom in, pan and return to 1:1; the pen still hits the exact spot under its tip at every zoom level (FR-10). |
 
 ### Connection
 

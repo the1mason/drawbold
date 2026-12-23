@@ -7,4 +7,7 @@
     <ProjectReference Include="../Drawbold.Core.Transport/Drawbold.Core.Transport.csproj" />
     <ProjectReference Include="../Drawbold.Core.Codec/Drawbold.Core.Codec.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Drawbold.Core.Session.Tests" />
+  </ItemGroup>
 </Project>

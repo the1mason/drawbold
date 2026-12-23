@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../Drawbold.Core.Protocol/Drawbold.Core.Protocol.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Drawbold.Core.Transport.Tests" />
+  </ItemGroup>
 </Project>

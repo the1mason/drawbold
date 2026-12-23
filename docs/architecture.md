@@ -69,7 +69,7 @@ Reference rules, enforced by an architecture test:
 
 ## 3. Platform interfaces
 
-Defined in `Drawbold.Core.Session`. Sketches; the exact signatures settle during phase 1–3.
+Defined in `Drawbold.Core.Session`, except `ITransport`, which is in `Drawbold.Core.Transport`. `IInputInjector` and `ITransport` are as built in phase 1; the others are sketches that settle in phase 3.
 
 ```csharp
 public interface IVirtualDisplay : IAsyncDisposable
@@ -102,25 +102,18 @@ public interface IEncoder : IDisposable           // hardware video encoder for 
     void ForceKeyframe();
 }
 
-public interface IInputInjector : IDisposable
+public interface IInputInjector
 {
-    void Proximity(in PenProximity proximity);    // enter/leave, pen or eraser
-    void Inject(in PenSample sample, in DisplayInfo target);
+    void SetProximity(bool inRange);
+    void Inject(in PenEvent penEvent);            // already mapped to the desktop by PenInput
 }
 
-public interface ITransport : IAsyncDisposable
+// Blocking on purpose: the input path runs on its own thread, without the thread pool in between.
+// Video and link speed are added in phases 2 and 3.
+public interface ITransport
 {
-    string Name { get; }                          // "aoa", "adb"
-    IAsyncEnumerable<DeviceInfo> WatchDevicesAsync(CancellationToken ct);
-    ValueTask<IConnection> ConnectAsync(DeviceInfo device, CancellationToken ct);
-}
-
-public interface IConnection : IAsyncDisposable
-{
-    LinkInfo Link { get; }                        // negotiated USB speed
-    IMessageWriter Video { get; }                 // host → client, bulk
-    IMessageReader Input { get; }                 // client → host, small and urgent
-    IMessageWriter ControlOut { get; }            // host → client, multiplexed with video
+    DeviceInfo? FindDevice();
+    Stream OpenInput(DeviceInfo device);
 }
 ```
 
@@ -177,7 +170,7 @@ sequenceDiagram
 - The client calls `requestUnbufferedDispatch()` and sends every sample, including `MotionEvent` history, as soon as it arrives.
 - The host has a dedicated input reader thread that injects directly. Nothing in this path waits on the frame path or takes its locks.
 - Mapping: tablet pixel → fraction of the virtual display → point in global desktop space. The client does the first step and undoes its own zoom and pan there (FR-28), so the host never knows about them. The host does the second step using the virtual display's current bounds (`CGDisplayBounds`), which handles mode changes and rearrangement (FR-10).
-- Palm rejection (FR-16), finger drawing (FR-27) and the local hover cursor (FR-17) are handled on the tablet. The host never sees rejected touches; an accepted drawing finger is sent like a pen.
+- Palm rejection (FR-16), finger drawing (FR-27) and the local hover cursor (FR-17) are handled on the tablet. The host never sees rejected touches; an accepted drawing finger is sent as mouse input, and the host injects plain mouse events for it.
 
 ### Threads
 
@@ -195,13 +188,13 @@ sequenceDiagram
 
 ## 5. Protocol
 
-The full specification will live in `docs/protocol.md`, written in phase 1. This is its outline.
+The full specification is [protocol.md](protocol.md). In short:
 
 - **Framing:** each message is a little-endian header `{u16 type, u16 flags, u32 length}` followed by `length` bytes of payload. Hand-written serialization over `Span<T>` in C#, plain structs in C++/Kotlin.
 - **Versioning:** the first exchange is `Hello { protocolVersion, appVersion, capabilities }` and `HelloAck`. A different major version ends the session with an error message shown on both sides (NFR-8). Minor versions add message types or trailing fields only; unknown message types are skipped by length.
 - **Channels:** video and control (host → client) share the bulk OUT pipe; pen and control (client → host) use the bulk IN pipe. Over ADB, two sockets: one for video, one for input, both with `TCP_NODELAY`.
 - **Clock sync:** `Ping`/`Pong` with timestamps on both clocks, NTP-style, repeated every few seconds. All latency figures use synced timestamps.
-- **Message families:** session (`Hello`, `HelloAck`, `Bye`, `Error`), display (`DisplayConfig`, `FullRefresh`), frame (`FrameBegin`, `TileBatch`, `VideoData`, `FrameEnd`), input (`PenProximity`, `PenSamples`, `TouchSamples` reserved), control (`Ping`, `Pong`, `Stats`, `KeyframeRequest`, `Settings`).
+- **Message families:** session (`Hello`, `HelloAck`, `Bye`, `Error`), display (`DisplayConfig`, `FullRefresh`), frame (`FrameBegin`, `TileBatch`, `VideoData`, `FrameEnd`), input (`PenSamples`, `PenLeave`, `MouseSamples` reserved for finger drawing), control (`Ping`, `Pong`, `Stats`, `KeyframeRequest`, `Settings`).
 - **Shared test vectors:** binary examples of every message under `tests/protocol-vectors/`, checked by tests on both sides, so the C# and C++/Kotlin implementations cannot drift.
 
 ## 6. Android client

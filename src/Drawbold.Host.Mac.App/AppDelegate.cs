@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using Drawbold.Core.Session.Pen;
+using Drawbold.Core.Session.Sessions;
+using Drawbold.Core.Transport;
 using Drawbold.Host.Mac.Input;
 
 namespace Drawbold.Host.Mac.App;
@@ -8,13 +11,18 @@ namespace Drawbold.Host.Mac.App;
 internal sealed class AppDelegate : NSApplicationDelegate
 {
     private NSStatusItem? _statusItem;
+    private NSMenuItem? _connectionItem;
     private NSMenuItem? _accessibilityItem;
+    private SessionRunner? _runner;
+    private NSObject? _activity;
 
     public override void DidFinishLaunching(NSNotification notification)
     {
+        _connectionItem = new NSMenuItem("Starting") { Enabled = false };
         _accessibilityItem = new NSMenuItem("", (_, _) => AccessibilityAccess.Request());
 
         var menu = new NSMenu { AutoEnablesItems = false };
+        menu.AddItem(_connectionItem);
         menu.AddItem(_accessibilityItem);
         menu.AddItem(NSMenuItem.SeparatorItem);
         menu.AddItem(new NSMenuItem("Quit Drawbold", "q", (_, _) => NSApplication.SharedApplication.Terminate(this)));
@@ -25,6 +33,43 @@ internal sealed class AppDelegate : NSApplicationDelegate
         _statusItem.Menu = menu;
         RefreshPermission();
         Console.WriteLine($"Accessibility granted: {AccessibilityAccess.IsGranted}");
+
+        StartSessions();
+    }
+
+    public override void WillTerminate(NSNotification notification) => _runner?.Dispose();
+
+    private void StartSessions()
+    {
+        // Until the virtual display exists (phase 3), the tablet covers the whole main display.
+        var pen = new PenInput(new CGEventPenInjector(), () =>
+        {
+            var bounds = CGDisplay.GetBounds(CGDisplay.MainDisplayID);
+            return new DesktopArea(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        });
+        var version = NSBundle.MainBundle.ObjectForInfoDictionary("CFBundleShortVersionString")?.ToString() ?? "?";
+        _runner = new SessionRunner(new AdbTransport(), pen, version);
+        _runner.StatusChanged += status => BeginInvokeOnMainThread(() => ShowStatus(status));
+        _runner.SessionEnded += Console.WriteLine;
+        _runner.Start();
+    }
+
+    private void ShowStatus(SessionStatus status)
+    {
+        Console.WriteLine(status.Text);
+        _connectionItem!.Title = status.Text;
+
+        // Without this, macOS slows down a menu-bar app that shows no window (App Nap).
+        if (status.IsConnected && _activity is null)
+        {
+            _activity = NSProcessInfo.ProcessInfo.BeginActivity(
+                NSActivityOptions.UserInitiated | NSActivityOptions.LatencyCritical, "Receiving pen input");
+        }
+        else if (!status.IsConnected && _activity is not null)
+        {
+            NSProcessInfo.ProcessInfo.EndActivity(_activity);
+            _activity = null;
+        }
     }
 
     private void RefreshPermission()
