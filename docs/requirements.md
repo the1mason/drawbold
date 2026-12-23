@@ -83,9 +83,18 @@ Each requirement has an acceptance check; a requirement is done when its check p
 | FR-13 | Hover moves the cursor without drawing; proximity enter and leave are reported. | Cursor follows hover; Krita shows correct proximity behaviour (no stuck strokes). |
 | FR-14 | The S Pen side button maps to a configurable action (default: right click). | Mapping works and can be changed in settings. |
 | FR-15 | A configurable pressure curve. | Curve change is visible in a pressure brush. |
-| FR-16 | Palm rejection: finger touches are ignored while the pen is in proximity. | Resting a palm while drawing produces no stray input. |
+| FR-16 | Palm rejection: finger touches are ignored while the pen is in proximity. On by default; can be turned off in the Android app. | On: resting a palm while drawing produces no stray input. Off: touches are handled even with the pen in proximity. |
 | FR-17 | The hover cursor is drawn locally on the tablet, without waiting for the host. | Cursor tracks the pen with no visible lag at hover. |
 | FR-18 | All pen samples are delivered, including historical (batched) samples. | Fast strokes show no gaps compared with drawing on the tablet natively. |
+
+### Tablet app
+
+These are handled entirely in the Android app; the host needs no changes for them.
+
+| ID | Requirement | Acceptance |
+|---|---|---|
+| FR-27 | Drawing with fingers can be enabled in the Android app (off by default). | On: a finger draws in Krita. Off: a finger never draws. |
+| FR-28 | The user can zoom in on the virtual display on the tablet, and pan while zoomed. This magnifies the picture on the tablet only; the Mac's display mode and resolution do not change. | Zoom in, pan and return to 1:1; the pen still hits the exact spot under its tip at every zoom level (FR-10). |
 
 ### Connection
 

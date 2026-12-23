@@ -176,8 +176,8 @@ sequenceDiagram
 
 - The client calls `requestUnbufferedDispatch()` and sends every sample, including `MotionEvent` history, as soon as it arrives.
 - The host has a dedicated input reader thread that injects directly. Nothing in this path waits on the frame path or takes its locks.
-- Mapping: tablet pixel → fraction of the panel → point in global desktop space using the virtual display's current bounds (`CGDisplayBounds`), which handles mode changes and rearrangement (FR-10).
-- Palm rejection (FR-16) and the local hover cursor (FR-17) are handled on the tablet; the host never sees rejected touches.
+- Mapping: tablet pixel → fraction of the virtual display → point in global desktop space. The client does the first step and undoes its own zoom and pan there (FR-28), so the host never knows about them. The host does the second step using the virtual display's current bounds (`CGDisplayBounds`), which handles mode changes and rearrangement (FR-10).
+- Palm rejection (FR-16), finger drawing (FR-27) and the local hover cursor (FR-17) are handled on the tablet. The host never sees rejected touches; an accepted drawing finger is sent like a pen.
 
 ### Threads
 
@@ -209,7 +209,7 @@ The full specification will live in `docs/protocol.md`, written in phase 1. This
 - **Entry:** an accessory intent filter starts the app when the host switches the tablet into AOA mode; the app can also be opened by hand and wait for ADB.
 - **Foreground service** of type `connectedDevice` holds the accessory file descriptor and keeps the session alive (Android 14+ rule, declared from day one).
 - **Hand-off to native:** the accessory `ParcelFileDescriptor` is passed to C++; the receive loop reads it directly. Pen writes go from Kotlin to the same descriptor's output stream.
-- **Compositor:** one persistent framebuffer texture the size of the panel. Lossless tiles are uploaded with `glTexSubImage2D`; HEVC output goes to a `SurfaceTexture` (or `AHardwareBuffer`) and is drawn into its region, about 1 ms per pass. The framebuffer is then drawn to the `SurfaceView` with the local cursor on top.
+- **Compositor:** one persistent framebuffer texture the size of the panel. Lossless tiles are uploaded with `glTexSubImage2D`; HEVC output goes to a `SurfaceTexture` (or `AHardwareBuffer`) and is drawn into its region, about 1 ms per pass. The framebuffer is then drawn to the `SurfaceView` through the current zoom and pan transform (FR-28), with the local cursor on top.
 - **Decoder:** `AMediaCodec` HEVC with `KEY_LOW_LATENCY` and the vendor low-latency keys for MediaTek chips (see Moonlight-Android's decoder setup).
 - **Display:** immersive full-screen, 120 Hz requested via `Surface.setFrameRate`, sRGB output (FR-9).
 
