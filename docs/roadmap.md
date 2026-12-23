@@ -70,7 +70,7 @@ flowchart TD
 
 ## Phase 3 · Display v1
 
-**Status:** works on the tablet, 2026-12-24. The 30-minute session passed. End-to-end latency is not measured, because there is no 240 fps camera; in use, no delay is noticeable and quick movement does not stutter. Still open: the latency measurement, the minimum macOS version, and the palm, rotation and lock checks in [testing.md](testing.md).
+**Status:** works on the tablet, 2026-12-24. The 30-minute session passed. End-to-end latency is not measured, because there is no 240 fps camera; in use, no delay is noticeable and quick movement does not stutter. Still open: the latency measurement. Results are in [testing.md](testing.md).
 
 **Goal:** a working extended display, lossy for now, to measure end to end.
 
@@ -82,7 +82,7 @@ flowchart TD
 - Android: native receive loop that keeps its core awake while a frame arrives (see [measurements.md](measurements.md)); check heat over a long session.
 - Android: zoom, pan and rotation of the virtual display; settings for palm rejection, view lock and finger drawing.
 - Menu-bar: display mode selection; stats view.
-- Set the minimum supported macOS version.
+- Settle which macOS versions are supported (D20).
 
 **Covers:** FR-1–FR-5, FR-9, FR-10, FR-17, FR-23, FR-24 (Screen Recording), FR-26–FR-28, FR-30, FR-31.
 **Settles risk:** `CGVirtualDisplay` on the current macOS (research risk 2), decoder latency on MediaTek (risk 5), color (risk 7).

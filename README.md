@@ -4,6 +4,8 @@ Turns a Samsung Galaxy Tab into a pen display for the Mac: a real extended displ
 
 Status: phase 3, a working display with a lossy picture. Nothing to install yet.
 
+Tested on macOS 27. The build targets macOS 14 and later; versions before 27 are untested.
+
 - [Requirements](docs/requirements.md)
 - [Roadmap](docs/roadmap.md)
 - [Architecture](docs/architecture.md)

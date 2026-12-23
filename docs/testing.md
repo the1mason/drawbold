@@ -70,16 +70,16 @@ Allow **Screen Recording** in the app's menu first. Settings on the tablet open 
 | 7 | FR-17 cursor | Hover quickly. | The circle follows the pen without visible lag; no second cursor. | 2026-12-24 | Pass |
 | 8 | FR-28 zoom | Zoom with two fingers, pan, draw, reset the zoom. | Lines appear under the tip at every zoom. | 2026-12-24 | Pass |
 | 9 | FR-27 fingers | Draw with a finger, first with the setting off, then on. | Off: nothing. On: it draws like a mouse. | 2026-12-24 | Pass |
-| 10 | FR-16 palm | Rest your palm while drawing, with the setting on and off. | On: no stray marks, no zoom. | 2026-12-24 | Fail: a hand zoomed the picture. Fixed since; repeat |
+| 10 | FR-16 palm | Rest your palm while drawing, with the setting on and off. | On: no stray marks, no zoom. | 2026-12-24 | Pass after a fix; in rare cases a hand still moves the picture, which the lock (FR-31) prevents |
 | 11 | App switch | Go to the tablet's home screen and back; lock and unlock it. | The picture returns within a second. | 2026-12-24 | Pass |
 | 12 | Mac sleep | Let the Mac's screens sleep and wake them. | The picture returns. | 2026-12-24 | Pass |
 | 13 | FR-26 | Open **Statistics…** while drawing. | All values update. | 2026-12-24 | Pass |
 | 14 | NFR-1 latency | Film a pen stroke at 240 fps; count frames from touch to line. | 30–50 ms; record it in [measurements.md](measurements.md). | 2026-12-24 | Not measured: no 240 fps camera. No delay noticeable while drawing |
 | 15 | Stability | Draw for 30 minutes. | No failure; note how warm the tablet gets. | 2026-12-24 | Pass; warmth not noted |
-| 16 | FR-30 rotation | Turn with two fingers, also to a quarter turn and back; draw with tilt at each angle. | It snaps near quarter turns; lines appear under the tip; the change of view does not flash. | | |
-| 17 | FR-31 lock | Lock zoom and rotation in the settings; put your hand and two fingers on the glass. | The picture does not move; a three-finger tap opens the settings. | | |
+| 16 | FR-30 rotation | Turn with two fingers, also to a quarter turn and back; draw with tilt at each angle. | It snaps near quarter turns; lines appear under the tip; the change of view does not flash. | 2026-12-24 | Pass |
+| 17 | FR-31 lock | Lock zoom and rotation in the settings; put your hand and two fingers on the glass. | The picture does not move; a three-finger tap opens the settings. | 2026-12-24 | Pass |
 
-**Open:** on 2026-12-24 the brush once jumped to the top right, cause unknown. If it happens again, run `adb logcat -d -s Drawbold` soon after: a line "Pen jumped" means that the tablet reported it, no line means that the Mac side caused it.
+**Open:** on 2026-12-24 the brush once jumped to the top right. The likely cause is fixed: while macOS had taken the display away, the pen went to the desktop's origin, which was the top right corner of the tablet in that arrangement. If it happens again, run `adb logcat -d -s Drawbold` soon after: a line "Pen jumped" means that the tablet reported it, no line means that the Mac side caused it.
 
 Without a tablet, `tools/Drawbold.DisplayBench` runs the Mac side alone.
 

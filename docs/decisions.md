@@ -25,6 +25,7 @@ D1–D13 come from the project's initial research (the "research doc", not publi
 | D17 | Build our own; no further evaluation of existing products | Accepted |
 | D18 | AOA is the only transport | Accepted |
 | D19 | The host uses only devices the user has chosen | Accepted |
+| D20 | The build target decides the minimum macOS version | Accepted |
 
 ---
 
@@ -179,3 +180,11 @@ D1–D13 come from the project's initial research (the "research doc", not publi
 - **Decision:** The host leaves an unknown Android device alone and offers it in the menu. Once the user clicks it, the host remembers its serial number and connects by itself from then on.
 - **Why:** Over USB a phone looks much like a tablet. Switching every Android device to accessory mode would interrupt a phone that is only plugged in to charge.
 - **Consequences:** One extra click the first time. To show a name, the host reads the name and serial number of connected Android devices, and nothing else.
+
+### D20 · The build target decides the minimum macOS version
+
+2026-12-24 · Accepted
+
+- **Decision:** The minimum macOS version is the app's build target, now macOS 14. The docs do not claim it as a supported minimum; they list the versions that were tested, now macOS 27.
+- **Why:** Decided by the project owner. Drawbold has only run on macOS 27, so nothing is known about older versions.
+- **Consequences:** Older versions may install the app and find that something does not work, most likely the private `CGVirtualDisplay`. A version is added to the tested ones once someone has run Drawbold on it.

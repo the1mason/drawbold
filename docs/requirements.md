@@ -46,7 +46,7 @@ Decisions referenced as Dn are in [decisions.md](decisions.md).
 | Client | Samsung Galaxy Tab | 2800×1752, 120 Hz AMOLED; USB 3.2 Gen 1 (5 Gbps) over USB-C; MediaTek chip; S Pen |
 | Host | Apple Silicon Mac | macOS 27.2 |
 
-Tablets with other specifications and older macOS versions are not targets for v1. The minimum supported macOS is set in phase 3 by what `CGVirtualDisplay` and ScreenCaptureKit need.
+Tablets with other specifications and older macOS versions are not targets for v1. Tested: macOS 27. The minimum is whatever the build target says, now macOS 14; versions in between are untested (D20).
 
 **Drawing-app test matrix:** Krita. Every pen requirement is verified in it. Other apps can be added later.
 
@@ -140,4 +140,4 @@ These are handled entirely in the Android app; the host needs no changes for the
 
 ## 7. Open questions
 
-- The minimum supported macOS version. The app is built for macOS 14 but was only run on macOS 27.
+None.
