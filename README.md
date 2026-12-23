@@ -11,7 +11,7 @@ Tested on macOS 27. The build targets macOS 14 and later; versions before 27 are
 - [Architecture](docs/architecture.md)
 - [Decisions](docs/decisions.md)
 
-Licence: GPL-3.0-or-later.
+Licence: GPL-3.0-or-later. Third-party notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Building
 

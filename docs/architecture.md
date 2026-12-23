@@ -203,7 +203,7 @@ The full specification is [protocol.md](protocol.md). In short:
 
 ## 7. macOS host details
 
-- **Virtual display:** `CGVirtualDisplayDescriptor`, `CGVirtualDisplaySettings`, `CGVirtualDisplayMode` and `CGVirtualDisplay` are reached through `objc_msgSend` and `ObjCRuntime.Class`. A small wrapper class keeps the private API in one file. DeskPad (MIT) is the reference for its use.
+- **Virtual display:** `CGVirtualDisplayDescriptor`, `CGVirtualDisplaySettings`, `CGVirtualDisplayMode` and `CGVirtualDisplay` are reached through `objc_msgSend` and `ObjCRuntime.Class`. A small wrapper class keeps the private API in one file. DeskPad (MIT) is the reference for its use; see [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
 - **Capture:** `SCStream` filtered to the virtual display, pixel format BGRA, `minimumFrameInterval` set to the display refresh, queue depth kept small.
 - **Pen injection:** mouse down/drag/up and move events with subtype `kCGEventMouseSubtypeTabletPoint`, fields `kCGTabletEventPointPressure`, `TiltX`, `TiltY`, `Rotation`. Strokes are bracketed by `kCGEventTabletProximity` events with pointer type, capability mask and a stable device ID. The side button maps to the configured action (FR-14).
 - **Permissions:** Screen Recording (checked with `CGPreflightScreenCaptureAccess`) and Accessibility (`AXIsProcessTrustedWithOptions`); onboarding opens the right System Settings pane.
