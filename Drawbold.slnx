@@ -9,5 +9,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Drawbold.Architecture.Tests/Drawbold.Architecture.Tests.csproj" />
+    <Project Path="tests/Drawbold.Core.Session.Tests/Drawbold.Core.Session.Tests.csproj" />
+    <Project Path="tests/Drawbold.Host.Mac.Tests/Drawbold.Host.Mac.Tests.csproj" />
   </Folder>
 </Solution>
