@@ -2,7 +2,7 @@
 
 Turns a Samsung Galaxy Tab into a pen display for the Mac: a real extended display with S Pen pressure, tilt and hover, over USB.
 
-Status: planning. Nothing to install yet.
+Status: phase 0, setup. Nothing to install yet.
 
 - [Requirements](docs/requirements.md)
 - [Roadmap](docs/roadmap.md)
@@ -10,3 +10,14 @@ Status: planning. Nothing to install yet.
 - [Decisions](docs/decisions.md)
 
 Licence: GPL-3.0-or-later.
+
+## Building
+
+Needs an Apple Silicon Mac with Xcode, the .NET 11 SDK with the `macos` workload, Android Studio with SDK 36 and NDK 29.0.14206865, and Homebrew `libusb` and `android-platform-tools`.
+
+```sh
+tools/setup-signing.sh                      # once: creates the development signing certificate
+dotnet build Drawbold.slnx                  # Mac host
+dotnet test tests/Drawbold.Architecture.Tests
+(cd client/android && ./gradlew assembleDebug)   # Android client
+```

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-macos</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <AssemblyName>Drawbold</AssemblyName>
+    <ApplicationId>com.the1mason.drawbold</ApplicationId>
+    <ApplicationTitle>Drawbold</ApplicationTitle>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <!-- A stable identity keeps the Screen Recording and Accessibility grants across rebuilds (D12).
+         Create it once with tools/setup-signing.sh. -->
+    <EnableCodeSigning>true</EnableCodeSigning>
+    <CodesignKey>Drawbold Development</CodesignKey>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Drawbold.Host.Mac/Drawbold.Host.Mac.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Drawbold.Core.Codec/Drawbold.Core.Codec.csproj" />
+    <Project Path="src/Drawbold.Core.Protocol/Drawbold.Core.Protocol.csproj" />
+    <Project Path="src/Drawbold.Core.Session/Drawbold.Core.Session.csproj" />
+    <Project Path="src/Drawbold.Core.Transport/Drawbold.Core.Transport.csproj" />
+    <Project Path="src/Drawbold.Host.Mac.App/Drawbold.Host.Mac.App.csproj" />
+    <Project Path="src/Drawbold.Host.Mac/Drawbold.Host.Mac.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Drawbold.Architecture.Tests/Drawbold.Architecture.Tests.csproj" />
+  </Folder>
+</Solution>

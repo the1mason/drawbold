@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Drawbold.Core.Protocol/Drawbold.Core.Protocol.csproj" />
+    <ProjectReference Include="../Drawbold.Core.Transport/Drawbold.Core.Transport.csproj" />
+    <ProjectReference Include="../Drawbold.Core.Codec/Drawbold.Core.Codec.csproj" />
+  </ItemGroup>
+</Project>

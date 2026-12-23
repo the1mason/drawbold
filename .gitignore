@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+artifacts/
+TestResults/
+*.user
+
+# Android
+client/android/.gradle/
+client/android/.kotlin/
+client/android/**/build/
+client/android/**/.cxx/
+client/android/local.properties
+*.apk
+*.aab
+
+# IDEs and OS
+.idea/
+.vs/
+.vscode/
+*.iml
+.DS_Store
+
+# Signing material must never be committed
+*.p12
+*.pfx
+*.pem
+*.key
+*.jks
+*.keystore
