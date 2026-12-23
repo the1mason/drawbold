@@ -24,6 +24,7 @@ internal sealed class AppDelegate : NSApplicationDelegate
         _statusItem.Button!.Title = "Drawbold";
         _statusItem.Menu = menu;
         RefreshPermission();
+        Console.WriteLine($"Accessibility granted: {AccessibilityAccess.IsGranted}");
     }
 
     private void RefreshPermission()

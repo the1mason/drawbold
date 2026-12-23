@@ -13,7 +13,7 @@ Licence: GPL-3.0-or-later.
 
 ## Building
 
-Needs an Apple Silicon Mac with Xcode, the .NET 11 SDK with the `macos` workload, Android Studio with SDK 36 and NDK 29.0.14206865, and Homebrew `libusb` and `android-platform-tools`.
+Needs an Apple Silicon Mac with Xcode, the .NET 11 SDK with the `macos` workload, Android Studio with SDK 37 and NDK 30.0.16248370, and Homebrew `libusb` and `android-platform-tools`.
 
 ```sh
 tools/setup-signing.sh                      # once: creates the development signing certificate

@@ -21,6 +21,8 @@ flowchart TD
 
 ## Phase 0 · Setup
 
+**Status:** done, 2026-12-23.
+
 **Goal:** a working toolchain and an empty but buildable repository.
 
 - Install Xcode (version required by the .NET 11 macOS workload), Android Studio with NDK and CMake, Homebrew `libusb` and `android-platform-tools`.
