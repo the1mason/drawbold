@@ -13,7 +13,7 @@ D1–D13 come from the project's initial research (the "research doc", not publi
 | D5 | Virtual display via private `CGVirtualDisplay`; dummy HDMI plug as fallback | Accepted |
 | D6 | Capture with ScreenCaptureKit | Accepted |
 | D7 | Hybrid codec: lossless tiles, HEVC for large motion, lossless refinement | Accepted |
-| D8 | Transport: AOA over libusb; ADB for development and fallback | Accepted |
+| D8 | Transport: AOA over libusb; ADB for development and fallback | ADB part superseded by D18 |
 | D9 | Pen injection via CGEvent tablet events | Accepted |
 | D10 | Android client in Kotlin, hot path in C++ | Accepted |
 | D11 | Mac UI: thin native menu-bar app via .NET macOS bindings | Accepted |
@@ -23,6 +23,8 @@ D1–D13 come from the project's initial research (the "research doc", not publi
 | D15 | Open source under GPL-3.0-or-later | Accepted |
 | D16 | Name Drawbold; `com.the1mason.drawbold`; `Drawbold.*` | Accepted |
 | D17 | Build our own; no further evaluation of existing products | Accepted |
+| D18 | AOA is the only transport | Accepted |
+| D19 | The host uses only devices the user has chosen | Accepted |
 
 ---
 
@@ -84,7 +86,7 @@ D1–D13 come from the project's initial research (the "research doc", not publi
 
 ### D8 · Transport: AOA over libusb; ADB for development and fallback
 
-2026-12-23 · Accepted
+2026-12-23 · Accepted; the ADB part is superseded by D18
 
 - **Decision:** Primary transport is Android Open Accessory, with libusb on the host. ADB port forwarding is used for development and as a fallback.
 - **Why:** AOA needs no developer mode on the tablet and gives raw bulk pipes; on macOS libusb needs no driver.
@@ -161,3 +163,19 @@ D1–D13 come from the project's initial research (the "research doc", not publi
 - **Decision:** EL Display Hub (EasyCanvas) and other existing products are not evaluated further.
 - **Why:** Decided by the project owner; the research doc found no product that meets all hard requirements on the Mac.
 - **Consequences:** The research doc's open question about EL Display Hub is closed.
+
+### D18 · AOA is the only transport
+
+2026-12-23 · Accepted · supersedes the ADB part of D8
+
+- **Decision:** Drawbold connects only through Android Open Accessory. The ADB transport used in phase 1 is removed.
+- **Why:** ADB has too many compromises: it needs developer mode, and on a 5 Gb/s link it reached only 19 MB/s from the tablet and 25 MB/s to it.
+- **Consequences:** `ITransport` has one implementation, and there is no fallback if AOA fails. adb remains a development tool for installing the client and reading its log.
+
+### D19 · The host uses only devices the user has chosen
+
+2026-12-23 · Accepted
+
+- **Decision:** The host leaves an unknown Android device alone and offers it in the menu. Once the user clicks it, the host remembers its serial number and connects by itself from then on.
+- **Why:** Over USB a phone looks much like a tablet. Switching every Android device to accessory mode would interrupt a phone that is only plugged in to charge.
+- **Consequences:** One extra click the first time. To show a name, the host reads the name and serial number of connected Android devices, and nothing else.

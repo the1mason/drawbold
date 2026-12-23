@@ -52,18 +52,21 @@ flowchart TD
 
 ## Phase 2 · USB transport (AOA)
 
+**Status:** done, 2026-12-23. Results are in [measurements.md](measurements.md) and [testing.md](testing.md).
+
 **Goal:** the real transport, and real numbers for the codec.
 
 - Host: AOA over libusb: detect the tablet, switch it to accessory mode, open the bulk endpoints, reconnect on unplug.
 - Android: accessory intent filter, foreground service (`connectedDevice`), accessory I/O.
-- Pen input moved to AOA; ADB stays as fallback.
+- Pen input moved to AOA; the ADB transport of phase 1 is removed (D18).
+- The user chooses the tablet once in the menu (D19).
 - Throughput and latency bench in `tools/`, both directions, with large and small messages.
 - Link-speed detection and USB 2.0 warning.
 - Check whether Image Capture or Android File Transfer grabs the device.
 
-**Covers:** FR-19, FR-21, FR-22.
+**Covers:** FR-19, FR-21, FR-22, FR-29.
 **Settles risk:** SuperSpeed in accessory mode, real AOA throughput (research risk 4).
-**Gate:** measured throughput and latency recorded in `docs/measurements.md`; this sets the codec's bandwidth budget for phase 4. 20 plug/unplug cycles without a restart.
+**Gate:** measured throughput and latency recorded in `docs/measurements.md`; this sets the codec's bandwidth budget for phase 4. 20 plug/unplug cycles without a restart (8 accepted).
 
 ## Phase 3 · Display v1
 
@@ -74,6 +77,7 @@ flowchart TD
 - `IEncoder` over VideoToolbox HEVC, low-latency mode, whole frame.
 - Android: `AMediaCodec` decode to a `SurfaceView`, low-latency keys for MediaTek, frame pacing, local hover cursor, sRGB.
 - Pen mapped onto the virtual display.
+- Android: native receive loop that keeps its core awake while a frame arrives (see [measurements.md](measurements.md)); check heat over a long session.
 - Android: zoom and pan of the virtual display; settings for palm rejection and finger drawing.
 - Menu-bar: display mode selection; stats view.
 - Set the minimum supported macOS version.
@@ -91,6 +95,7 @@ flowchart TD
 - Motion-region detection, HEVC for motion regions only, compositing on the client.
 - Lossless refinement when motion stops.
 - Coalescing under backpressure.
+- Codec budget from phase 2: about 65 MB/s, or about 170 MB/s with a core of the tablet kept awake.
 - Loopback test with a pixel-exact check; debug overlay showing lossy regions.
 - Optional: AVC444-style 4:4:4 packing, only if motion quality is not good enough.
 

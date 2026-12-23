@@ -23,12 +23,14 @@ def sample(time, x, y, pressure, tilt, orientation, bits):
     return struct.pack("<q5fB3x", time, x, y, pressure, tilt, orientation, bits)
 
 
-write("hello", 1, struct.pack("<HH", 0, 1) + string("0.1.0"))
-write("hello-ack", 2, struct.pack("<HH", 0, 1) + string("0.1.0-é") + struct.pack("<HH", 2800, 1752))
+write("hello", 1, struct.pack("<HH", 0, 2) + string("0.1.0"))
+write("hello-ack", 2, struct.pack("<HH", 0, 2) + string("0.1.0-é") + struct.pack("<HH", 2800, 1752))
 write("error", 3, struct.pack("<H", 1) + string("Update the app"))
 write("bye", 4, b"")
 write("ping", 5, struct.pack("<q", 1234567890123))
 write("pong", 6, struct.pack("<qq", 1234567890123, -5))
+write("sync", 7, b"\x89DRW\r\n\x1a\n")
+write("bench-request", 240, struct.pack("<ii", 65536, 1000))
 write("pen-samples", 16, struct.pack("<HH", 2, 0)
       + sample(1000000, 0.25, 0.75, 0.5, 0.125, -1.5, 0b01)
       + sample(2000000, 1.0, 0.0, 0.0, 0.0, 0.0, 0b10))

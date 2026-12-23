@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Globalization;
 using Drawbold.Core.Protocol;
 using Drawbold.Core.Session.Pen;
 using Drawbold.Core.Transport;
@@ -8,7 +9,10 @@ namespace Drawbold.Core.Session.Sessions;
 
 /// <param name="IsConnected">A session is running.</param>
 /// <param name="Text">What to show the user.</param>
-public sealed record SessionStatus(bool IsConnected, string Text);
+/// <param name="Warning">Something that works but should be fixed, or null.</param>
+/// <param name="Unapproved">A device that the user can choose to use (D19), or null.</param>
+public sealed record SessionStatus(
+    bool IsConnected, string Text, string? Warning = null, DeviceInfo? Unapproved = null);
 
 /// <summary>Keeps a session running whenever a tablet is available, on a thread of its own.</summary>
 public sealed class SessionRunner(ITransport transport, PenInput pen, string appVersion) : IDisposable
@@ -58,43 +62,36 @@ public sealed class SessionRunner(ITransport transport, PenInput pen, string app
     {
         do
         {
-            SetStatus(new SessionStatus(false, TryOnce()));
+            SetStatus(TryOnce());
         }
         while (!_stop.Wait(RetryInterval));
     }
 
     /// <returns>Why there is no session now.</returns>
-    private string TryOnce()
+    private SessionStatus TryOnce()
     {
         try
         {
             var device = transport.FindDevice();
-            if (device is null)
+            return device?.State switch
             {
-                return "Connect the tablet with a USB cable";
-            }
-
-            return device.Problem ?? RunSession(device);
+                null => new SessionStatus(false, "Connect the tablet with a USB cable"),
+                DeviceState.Ready => RunSession(device),
+                DeviceState.NeedsApproval => new SessionStatus(false, "New tablet found", Unapproved: device),
+                _ => new SessionStatus(false, device.Detail),
+            };
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException)
         {
-            return e.Message;
+            return new SessionStatus(false, e.Message);
         }
     }
 
-    private string RunSession(DeviceInfo device)
+    private SessionStatus RunSession(DeviceInfo device)
     {
-        const string OpenApp = "Open Drawbold on the tablet";
-        Stream stream;
-        try
-        {
-            stream = transport.OpenInput(device);
-        }
-        catch (IOException)
-        {
-            return OpenApp;
-        }
-
+        // Without the app, nothing on the tablet answers.
+        var openApp = new SessionStatus(false, "Open Drawbold on the tablet");
+        var stream = transport.Open(device);
         using (stream)
         {
             var session = new HostSession(stream, pen, appVersion);
@@ -102,7 +99,7 @@ public sealed class SessionRunner(ITransport transport, PenInput pen, string app
             {
                 if (_stop.IsSet)
                 {
-                    return OpenApp;
+                    return openApp;
                 }
 
                 _session = session;
@@ -110,16 +107,19 @@ public sealed class SessionRunner(ITransport transport, PenInput pen, string app
 
             try
             {
-                session.Run(ack => SetStatus(new SessionStatus(true, $"Connected ({ack.PanelWidth}×{ack.PanelHeight})")));
-                return OpenApp;
+                session.Run(ack => SetStatus(new SessionStatus(
+                    true,
+                    $"Connected ({ack.PanelWidth}×{ack.PanelHeight}, {Speed(device)})",
+                    device.IsSlow ? "Slow USB link: use a USB 3 cable (5 Gb/s)" : null)));
+                return openApp;
             }
             catch (Exception e) when (e is IOException or ObjectDisposedException)
             {
-                return OpenApp;
+                return openApp;
             }
             catch (Exception e) when (e is VersionMismatchException or ProtocolException)
             {
-                return e.Message;
+                return new SessionStatus(false, e.Message);
             }
             finally
             {
@@ -136,6 +136,10 @@ public sealed class SessionRunner(ITransport transport, PenInput pen, string app
             }
         }
     }
+
+    private static string Speed(DeviceInfo device) => device.MegabitsPerSecond >= 1000
+        ? string.Create(CultureInfo.InvariantCulture, $"USB {device.MegabitsPerSecond / 1000} Gb/s")
+        : string.Create(CultureInfo.InvariantCulture, $"USB {device.MegabitsPerSecond} Mb/s");
 
     private void SetStatus(SessionStatus status)
     {

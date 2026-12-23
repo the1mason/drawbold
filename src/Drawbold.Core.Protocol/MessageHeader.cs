@@ -12,8 +12,11 @@ public enum MessageType
     Bye = 4,
     Ping = 5,
     Pong = 6,
+    Sync = 7,
     PenSamples = 16,
     PenLeave = 17,
+    BenchRequest = 240,
+    BenchData = 241,
 }
 
 /// <summary>The peer broke the protocol; the session cannot continue.</summary>
@@ -24,8 +27,8 @@ public readonly record struct MessageHeader(MessageType Type, int Length)
 {
     public const int Size = 8;
 
-    /// <summary>The longest payload of any message.</summary>
-    public const int MaxLength = 65536;
+    /// <summary>The longest payload of any message; only <see cref="MessageType.BenchData"/> may use it.</summary>
+    public const int MaxLength = 1 << 20;
 
     public static MessageHeader Decode(ReadOnlySpan<byte> source)
     {
@@ -34,8 +37,9 @@ public readonly record struct MessageHeader(MessageType Type, int Length)
         var limit = type switch
         {
             MessageType.PenSamples => PenSamplesMessage.MaxLength,
+            MessageType.BenchData => MaxLength,
             _ when Enum.IsDefined(type) => 1024,
-            _ => MaxLength,
+            _ => 65536,
         };
         return length <= limit
             ? new MessageHeader(type, (int)length)

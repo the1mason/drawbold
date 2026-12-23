@@ -11,6 +11,8 @@ internal ref struct PayloadReader(ReadOnlySpan<byte> payload)
 
     public ushort UInt16() => BinaryPrimitives.ReadUInt16LittleEndian(Take(2));
 
+    public int Int32() => BinaryPrimitives.ReadInt32LittleEndian(Take(4));
+
     public long Int64() => BinaryPrimitives.ReadInt64LittleEndian(Take(8));
 
     public float Single()
@@ -49,6 +51,8 @@ internal ref struct PayloadWriter(Span<byte> destination)
     public int Length { get; private set; }
 
     public void UInt16(int value) => BinaryPrimitives.WriteUInt16LittleEndian(Next(2), checked((ushort)value));
+
+    public void Int32(int value) => BinaryPrimitives.WriteInt32LittleEndian(Next(4), value);
 
     public void Int64(long value) => BinaryPrimitives.WriteInt64LittleEndian(Next(8), value);
 

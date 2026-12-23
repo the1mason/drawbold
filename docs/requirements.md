@@ -100,9 +100,10 @@ These are handled entirely in the Android app; the host needs no changes for the
 
 | ID | Requirement | Acceptance |
 |---|---|---|
-| FR-19 | Primary transport is AOA over USB; the tablet needs no developer mode. | Works on a tablet with USB debugging off. |
-| FR-20 | ADB port forwarding is supported as a development and fallback transport. | Session runs over ADB with USB debugging on. |
-| FR-21 | Plug-in starts a session without manual steps once permissions are granted; unplugging ends it cleanly and removes the virtual display. | Plug/unplug 20 times without restarting either app. |
+| FR-19 | The transport is AOA over USB (D18); the tablet needs no developer mode. | Works on a tablet with USB debugging off. |
+| FR-20 | Withdrawn: there is no ADB transport (D18). | — |
+| FR-29 | The host uses only a device that the user has chosen once in the menu (D19). | A phone plugged in to charge is not touched; the chosen tablet connects by itself after a restart. |
+| FR-21 | Plug-in starts a session without manual steps once the tablet is chosen and permissions are granted; unplugging ends it cleanly and removes the virtual display. | Plug/unplug 20 times without restarting either app. |
 | FR-22 | The host shows the negotiated USB speed and warns when the link is USB 2.0 (for example, a charging-only cable). | Warning shown with a USB 2.0 cable. |
 
 ### Host app
@@ -138,4 +139,3 @@ These are handled entirely in the Android app; the host needs no changes for the
 ## 7. Open questions
 
 - Which `CGVirtualDisplay` modes and refresh rates work on macOS 27 (phase 3).
-- Does the tablet negotiate SuperSpeed in AOA mode, and what throughput does it reach (phase 2)?

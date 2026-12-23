@@ -2,9 +2,27 @@
 
 namespace Drawbold.Core.Transport;
 
-/// <param name="Id">Identifies the device to the transport.</param>
-/// <param name="Problem">Why the device cannot be used yet, for the user; null if it can.</param>
-public sealed record DeviceInfo(string Id, string? Problem = null);
+public enum DeviceState
+{
+    Ready,
+
+    /// <summary>The user has not chosen this device yet, so it must be left alone.</summary>
+    NeedsApproval,
+
+    /// <summary>Something is under way or wrong; <see cref="DeviceInfo.Detail"/> says what.</summary>
+    NotReady,
+}
+
+/// <param name="Id">Identifies the device across connections.</param>
+/// <param name="Name">What to call it in the menu.</param>
+/// <param name="Detail">For the user, when the device is not ready.</param>
+/// <param name="MegabitsPerSecond">The negotiated link speed.</param>
+public sealed record DeviceInfo(
+    string Id, string Name, DeviceState State, string Detail = "", int MegabitsPerSecond = 0)
+{
+    /// <summary>A 5 Gb/s link needs a USB 3 cable; slower links cannot carry the picture well (FR-22).</summary>
+    public bool IsSlow => MegabitsPerSecond is > 0 and < 5000;
+}
 
 /// <summary>
 /// A way to reach the client. Calls block: the input path runs on its own thread, without the
@@ -15,6 +33,9 @@ public interface ITransport
     /// <returns>The connected tablet, or null if there is none.</returns>
     DeviceInfo? FindDevice();
 
-    /// <summary>Opens the input channel. Fails if the client app is not listening.</summary>
-    Stream OpenInput(DeviceInfo device);
+    /// <summary>
+    /// Opens the two-way connection to a <see cref="DeviceState.Ready"/> device. One thread may read
+    /// while another writes. It may still hold bytes from an earlier session.
+    /// </summary>
+    Stream Open(DeviceInfo device);
 }

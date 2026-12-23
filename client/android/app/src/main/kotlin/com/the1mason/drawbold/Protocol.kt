@@ -2,13 +2,15 @@
 
 package com.the1mason.drawbold
 
-import java.io.DataInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** The host broke the protocol; the session cannot continue. */
 internal class ProtocolException(message: String) : IOException(message)
+
+/** The host has started over; its Hello comes next. */
+internal class HostRestarted : Exception()
 
 /** One stylus reading; see docs/protocol.md §4 for the units. */
 internal data class PenSample(
@@ -28,18 +30,20 @@ internal sealed interface HostMessage {
     data class Error(val code: Int, val text: String) : HostMessage
     data object Bye : HostMessage
     data class Ping(val hostTime: Long) : HostMessage
+    data class BenchRequest(val size: Int, val count: Int) : HostMessage
     data object Unknown : HostMessage
 }
 
 /** Encodes and decodes messages as docs/protocol.md describes. */
 internal object Protocol {
     const val MAJOR = 0
-    const val MINOR = 1
+    const val MINOR = 2
 
     const val ERROR_VERSION_MISMATCH = 1
     const val ERROR_MALFORMED = 2
 
     const val MAX_SAMPLES = 256
+    const val MAX_BENCH_SIZE = 1 shl 20
 
     private const val HEADER_SIZE = 8
     private const val MAX_LENGTH = 1024
@@ -53,8 +57,17 @@ internal object Protocol {
     private const val BYE = 4
     private const val PING = 5
     private const val PONG = 6
+    private const val SYNC = 7
     private const val PEN_SAMPLES = 16
     private const val PEN_LEAVE = 17
+    private const val BENCH_REQUEST = 240
+    private const val BENCH_DATA = 241
+
+    private val SYNC_MAGIC = byteArrayOf(0x89.toByte(), 0x44, 0x52, 0x57, 0x0D, 0x0A, 0x1A, 0x0A)
+
+    fun sync(): ByteArray = message(SYNC, SYNC_MAGIC.size) { put(SYNC_MAGIC) }
+
+    fun benchData(size: Int): ByteArray = message(BENCH_DATA, size) {}
 
     fun helloAck(appVersion: String, panelWidth: Int, panelHeight: Int): ByteArray {
         val version = appVersion.toByteArray()
@@ -101,17 +114,44 @@ internal object Protocol {
 
     fun penLeave(time: Long): ByteArray = message(PEN_LEAVE, 8) { putLong(time) }
 
-    /** Blocks until the next message arrives. */
-    fun read(input: DataInputStream): HostMessage {
-        val header = ByteArray(HEADER_SIZE).also(input::readFully).littleEndian()
-        val type = header.getShort().toInt() and 0xFFFF
-        header.getShort()
-        val length = header.getInt().toLong() and 0xFFFFFFFFL
-        val limit = if (type in HELLO..PONG) MAX_LENGTH else MAX_UNKNOWN_LENGTH
-        if (length > limit) throw ProtocolException("Message $type is too long: $length bytes")
+    /**
+     * Reads the messages of the host. The payload buffer is reused, so that large messages do not cause garbage.
+     *
+     * The host sends Sync as a transfer of its own, so it is always the end of what one read returns,
+     * perhaps after the rest of a transfer that was cut off. Looking there notices a restarted host
+     * even if the old one stopped in the middle of a message.
+     */
+    class Reader(private val source: TransferSource) {
+        private val sync = sync()
+        private val transfer = ByteBuffer.allocateDirect(TransferSource.MAX_READ).apply { limit(0) }
+        private val header = ByteArray(HEADER_SIZE)
+        private var buffer = ByteArray(65536)
 
-        val payload = ByteArray(length.toInt()).also(input::readFully).littleEndian()
-        return when (type) {
+        /** Skips whatever an earlier session left in the connection, up to and including Sync. */
+        fun skipToSync() {
+            while (!nextTransfer()) Unit
+        }
+
+        /** Blocks until the next message arrives. Throws [HostRestarted] if Sync comes instead. */
+        fun read(): HostMessage {
+            readFully(header, HEADER_SIZE)
+            val fields = header.littleEndian()
+            val type = fields.getShort().toInt() and 0xFFFF
+            fields.getShort()
+            val length = fields.getInt().toLong() and 0xFFFFFFFFL
+            val limit = when (type) {
+                in HELLO..SYNC, BENCH_REQUEST -> MAX_LENGTH
+                BENCH_DATA -> MAX_BENCH_SIZE
+                else -> MAX_UNKNOWN_LENGTH
+            }
+            if (length > limit) throw ProtocolException("Message $type is too long: $length bytes")
+
+            if (length > buffer.size) buffer = ByteArray(length.toInt())
+            readFully(buffer, length.toInt())
+            return decode(type, ByteBuffer.wrap(buffer, 0, length.toInt()).order(ByteOrder.LITTLE_ENDIAN))
+        }
+
+        private fun decode(type: Int, payload: ByteBuffer): HostMessage = when (type) {
             HELLO -> HostMessage.Hello(payload.u16(), payload.u16(), payload.string())
             ERROR -> HostMessage.Error(payload.u16(), payload.string())
             BYE -> HostMessage.Bye
@@ -119,7 +159,32 @@ internal object Protocol {
                 payload.need(8)
                 HostMessage.Ping(payload.getLong())
             }
+            BENCH_REQUEST -> {
+                payload.need(8)
+                HostMessage.BenchRequest(payload.getInt(), payload.getInt())
+            }
             else -> HostMessage.Unknown
+        }
+
+        private fun readFully(bytes: ByteArray, length: Int) {
+            var done = 0
+            while (done < length) {
+                if (!transfer.hasRemaining() && nextTransfer()) throw HostRestarted()
+                val count = minOf(length - done, transfer.remaining())
+                transfer.get(bytes, done, count)
+                done += count
+            }
+        }
+
+        /** Replaces the current transfer with the next one. Returns true, with nothing left to read, if it ends with Sync. */
+        private fun nextTransfer(): Boolean {
+            transfer.clear()
+            val count = source.read(transfer)
+            transfer.position(0).limit(count)
+            val start = count - sync.size
+            if (start < 0 || !sync.indices.all { transfer.get(start + it) == sync[it] }) return false
+            transfer.limit(0)
+            return true
         }
     }
 

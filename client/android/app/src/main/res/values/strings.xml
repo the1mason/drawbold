@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Drawbold</string>
+    <string name="connection_channel">Connection to the Mac</string>
+    <string name="connection_running">Connected to the Mac over USB</string>
 </resources>

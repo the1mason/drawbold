@@ -2,8 +2,6 @@
 
 package com.the1mason.drawbold
 
-import java.io.ByteArrayInputStream
-import java.io.DataInputStream
 import java.io.EOFException
 import java.io.File
 import org.junit.Assert.assertArrayEquals
@@ -15,10 +13,11 @@ import org.junit.Test
 class ProtocolTest {
     @Test
     fun `host messages are read`() {
-        assertEquals(HostMessage.Hello(0, 1, "0.1.0"), read(vector("hello")))
+        assertEquals(HostMessage.Hello(0, 2, "0.1.0"), read(vector("hello")))
         assertEquals(HostMessage.Error(1, "Update the app"), read(vector("error")))
         assertEquals(HostMessage.Bye, read(vector("bye")))
         assertEquals(HostMessage.Ping(1234567890123), read(vector("ping")))
+        assertEquals(HostMessage.BenchRequest(65536, 1000), read(vector("bench-request")))
     }
 
     @Test
@@ -26,6 +25,7 @@ class ProtocolTest {
         assertArrayEquals(vector("hello-ack"), Protocol.helloAck("0.1.0-é", 2800, 1752))
         assertArrayEquals(vector("error"), Protocol.error(1, "Update the app"))
         assertArrayEquals(vector("bye"), Protocol.bye())
+        assertArrayEquals(vector("sync"), Protocol.sync())
         assertArrayEquals(vector("pong"), Protocol.pong(1234567890123, -5))
         assertArrayEquals(vector("pen-leave"), Protocol.penLeave(3000000))
         assertArrayEquals(
@@ -41,10 +41,48 @@ class ProtocolTest {
 
     @Test
     fun `unknown messages are skipped whole`() {
-        val input = input(byteArrayOf(99, 0, 0, 0, 2, 0, 0, 0, 1, 2) + vector("bye"))
+        val reader = reader(byteArrayOf(99, 0, 0, 0, 2, 0, 0, 0, 1, 2) + vector("bye"))
 
-        assertEquals(HostMessage.Unknown, Protocol.read(input))
-        assertEquals(HostMessage.Bye, Protocol.read(input))
+        assertEquals(HostMessage.Unknown, reader.read())
+        assertEquals(HostMessage.Bye, reader.read())
+    }
+
+    @Test
+    fun `everything before the start marker is skipped`() {
+        val reader = reader(vector("ping"), byteArrayOf(1, 2, 3), vector("sync"), vector("bye"))
+
+        reader.skipToSync()
+
+        assertEquals(HostMessage.Bye, reader.read())
+    }
+
+    @Test
+    fun `the start marker is found inside an unfinished message`() {
+        val unfinished = byteArrayOf(241.toByte(), 0, 0, 0, 0, 0, 16, 0) + ByteArray(5000)
+        val reader = reader(unfinished, vector("sync"), vector("bye"))
+
+        assertThrows(HostRestarted::class.java) { reader.read() }
+
+        assertEquals(HostMessage.Bye, reader.read())
+    }
+
+    @Test
+    fun `the start marker is found behind a transfer that was cut off`() {
+        val reader = reader(byteArrayOf(241.toByte(), 0, 0, 0, 0, 0, 16, 0) + ByteArray(1016) + vector("sync"), vector("bye"))
+
+        assertThrows(HostRestarted::class.java) { reader.read() }
+
+        assertEquals(HostMessage.Bye, reader.read())
+    }
+
+    @Test
+    fun `messages may span transfers and share them`() {
+        val large = byteArrayOf(241.toByte(), 0, 0, 0, 0, 0, 1, 0) + ByteArray(65536)
+        val reader = reader(large + vector("ping"), vector("bye"))
+
+        assertEquals(HostMessage.Unknown, reader.read())
+        assertEquals(HostMessage.Ping(1234567890123), reader.read())
+        assertEquals(HostMessage.Bye, reader.read())
     }
 
     @Test
@@ -59,9 +97,13 @@ class ProtocolTest {
         assertThrows(EOFException::class.java) { read(vector("ping").copyOf(12)) }
     }
 
-    private fun read(bytes: ByteArray) = Protocol.read(input(bytes))
+    private fun read(bytes: ByteArray) = reader(bytes).read()
 
-    private fun input(bytes: ByteArray) = DataInputStream(ByteArrayInputStream(bytes))
+    private fun reader(vararg transfers: ByteArray) = FakeSource().run {
+        transfers.forEach(::add)
+        end()
+        Protocol.Reader(this)
+    }
 
     // Unit tests run in client/android/app.
     private fun vector(name: String) = File("../../../tests/protocol-vectors/$name.bin").readBytes()

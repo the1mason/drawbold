@@ -58,6 +58,25 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public void Slow_link_gives_a_warning()
+    {
+        using var tablet = Connect();
+
+        Assert.Equal("Slow USB link: use a USB 3 cable (5 Gb/s)", _runner.Status.Warning);
+    }
+
+    [Fact]
+    public void Unknown_device_is_offered_but_not_opened()
+    {
+        _transport.State = DeviceState.NeedsApproval;
+        _runner.Start();
+
+        Expect("New tablet found");
+        Assert.Equal("Tab", _runner.Status.Unapproved?.Name);
+        Assert.False(_transport.HasConnection);
+    }
+
+    [Fact]
     public void Reconnects_after_goodbye()
     {
         using (var tablet = Connect())
@@ -67,7 +86,7 @@ public sealed class SessionTests : IDisposable
         }
 
         using var again = Accept();
-        Expect("Connected (2800×1752)");
+        Expect("Connected (2800×1752, USB 480 Mb/s)");
     }
 
     [Fact]
@@ -123,14 +142,18 @@ public sealed class SessionTests : IDisposable
     {
         _runner.Start();
         var tablet = Accept();
-        Expect("Connected (2800×1752)");
+        Expect("Connected (2800×1752, USB 480 Mb/s)");
         return tablet;
     }
 
     private FakeTablet Accept(HelloAck? ack = null)
     {
         var tablet = new FakeTablet(_transport.Accept());
+        tablet.Messages.ReadSync();
         Assert.Equal(MessageType.Hello, tablet.Messages.Read(out _));
+        tablet.SendSamples(Touch); // left over from an earlier session: must be skipped
+        tablet.Stream.Write([1, 2, 3]);
+        tablet.Messages.Write(default(Sync));
         tablet.Messages.Write(ack ?? Ack);
         return tablet;
     }
@@ -167,9 +190,11 @@ public sealed class SessionTests : IDisposable
 
         public FakeTransport() => _listener.Start();
 
-        public DeviceInfo? FindDevice() => new("fake");
+        public DeviceInfo? FindDevice() => new("id", "Tab", State, MegabitsPerSecond: 480);
 
-        public Stream OpenInput(DeviceInfo device)
+        public DeviceState State { get; set; } = DeviceState.Ready;
+
+        public Stream Open(DeviceInfo device)
         {
             var client = new TcpClient();
             client.Connect((IPEndPoint)_listener.LocalEndpoint);
@@ -182,6 +207,8 @@ public sealed class SessionTests : IDisposable
             Assert.True(accepted.Wait(Timeout), "The host did not connect");
             return new NetworkStream(accepted.Result, ownsSocket: true) { ReadTimeout = (int)Timeout.TotalMilliseconds };
         }
+
+        public bool HasConnection => _listener.Pending();
 
         public void Dispose() => _listener.Dispose();
     }

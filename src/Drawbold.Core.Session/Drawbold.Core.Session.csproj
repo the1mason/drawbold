@@ -9,5 +9,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Drawbold.Core.Session.Tests" />
+    <InternalsVisibleTo Include="Drawbold.UsbBench" />
   </ItemGroup>
 </Project>

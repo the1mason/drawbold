@@ -3,6 +3,12 @@
 package com.the1mason.drawbold
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbManager
 import android.os.Bundle
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -10,37 +16,50 @@ import android.view.WindowManager
 
 class MainActivity : Activity() {
     private lateinit var penView: PenView
-    private var server: InputServer? = null
+    private lateinit var usbManager: UsbManager
+
+    private val permissionResult = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val accessory = AccessoryService.findAccessory(usbManager) ?: return
+            if (usbManager.hasPermission(accessory)) AccessoryService.start(this@MainActivity)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        usbManager = getSystemService(UsbManager::class.java)
+        registerReceiver(permissionResult, IntentFilter(ACTION_PERMISSION), RECEIVER_NOT_EXPORTED)
         penView = PenView(this, object : PenListener {
-            override fun onSamples(samples: List<PenSample>) {
-                server?.send(Protocol.penSamples(samples))
-            }
+            override fun onSamples(samples: List<PenSample>) = AccessoryService.send(Protocol.penSamples(samples))
 
-            override fun onLeave(time: Long) {
-                server?.send(Protocol.penLeave(time))
-            }
+            override fun onLeave(time: Long) = AccessoryService.send(Protocol.penLeave(time))
         })
         setContentView(penView)
     }
 
+    override fun onDestroy() {
+        unregisterReceiver(permissionResult)
+        super.onDestroy()
+    }
+
+    // Android also sends this when the Mac switches the tablet while the app is open.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        connect()
+    }
+
     override fun onStart() {
         super.onStart()
-        // The app may start before the screen has turned to landscape.
-        val panel = windowManager.maximumWindowMetrics.bounds
-        val width = maxOf(panel.width(), panel.height())
-        val height = minOf(panel.width(), panel.height())
-        server = InputServer(width, height) { status ->
-            runOnUiThread { penView.status = status }
-        }
+        AccessoryService.onStatus = { status -> runOnUiThread { penView.status = status } }
+        penView.status = AccessoryService.status
+        connect()
     }
 
     override fun onStop() {
-        server?.stop()
-        server = null
+        AccessoryService.onStatus = null
+        // Another app gets the pen now; do not leave a stroke hanging.
+        AccessoryService.send(Protocol.penLeave(System.nanoTime()))
         super.onStop()
     }
 
@@ -52,5 +71,21 @@ class MainActivity : Activity() {
                 hide(WindowInsets.Type.systemBars())
             }
         }
+    }
+
+    private fun connect() {
+        val accessory = AccessoryService.findAccessory(usbManager) ?: return
+        if (usbManager.hasPermission(accessory)) {
+            AccessoryService.start(this)
+        } else {
+            // The system adds the result to the intent, so it must be mutable.
+            val result = PendingIntent.getBroadcast(
+                this, 0, Intent(ACTION_PERMISSION).setPackage(packageName), PendingIntent.FLAG_MUTABLE)
+            usbManager.requestPermission(accessory, result)
+        }
+    }
+
+    private companion object {
+        const val ACTION_PERMISSION = "com.the1mason.drawbold.USB_PERMISSION"
     }
 }

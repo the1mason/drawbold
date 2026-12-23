@@ -18,4 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="../Drawbold.Host.Mac/Drawbold.Host.Mac.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Copied into the bundle and signed with the app, so that users do not need Homebrew. -->
+    <NativeReference Include="/opt/homebrew/lib/libusb-1.0.0.dylib" Kind="Dynamic" />
+  </ItemGroup>
 </Project>

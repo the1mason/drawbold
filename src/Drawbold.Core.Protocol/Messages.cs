@@ -16,9 +16,10 @@ public interface IMessage<TSelf>
 
 public readonly record struct ProtocolVersion(int Major, int Minor)
 {
-    public static ProtocolVersion Current { get; } = new(0, 1);
+    public static ProtocolVersion Current { get; } = new(0, 2);
 
-    public bool IsCompatibleWith(ProtocolVersion other) => Major == other.Major;
+    // Before 1.0 every version may change anything.
+    public bool IsCompatibleWith(ProtocolVersion other) => Major == other.Major && (Major > 0 || Minor == other.Minor);
 
     public override string ToString() => $"{Major}.{Minor}";
 }
@@ -144,6 +145,50 @@ public readonly record struct PenLeave(long Time) : IMessage<PenLeave>
     {
         var writer = new PayloadWriter(payload);
         writer.Int64(Time);
+        return writer.Length;
+    }
+}
+
+/// <summary>
+/// Starts a session. The connection may still hold bytes from an earlier one, so the receiver
+/// skips everything up to this message (docs/protocol.md §3).
+/// </summary>
+public readonly record struct Sync : IMessage<Sync>
+{
+    private static ReadOnlySpan<byte> Magic => [0x89, (byte)'D', (byte)'R', (byte)'W', 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary>The whole message, header included.</summary>
+    public static ReadOnlySpan<byte> Bytes =>
+        [7, 0, 0, 0, 8, 0, 0, 0, 0x89, (byte)'D', (byte)'R', (byte)'W', 0x0D, 0x0A, 0x1A, 0x0A];
+
+    public static MessageType Type => MessageType.Sync;
+
+    public static Sync Decode(ReadOnlySpan<byte> payload) =>
+        payload.StartsWith(Magic) ? default : throw new ProtocolException("The start marker is wrong.");
+
+    public int Encode(Span<byte> payload)
+    {
+        Magic.CopyTo(payload);
+        return Magic.Length;
+    }
+}
+
+/// <summary>Asks the client to send <paramref name="Count"/> bench messages of a size, to measure the link.</summary>
+public readonly record struct BenchRequest(int Size, int Count) : IMessage<BenchRequest>
+{
+    public static MessageType Type => MessageType.BenchRequest;
+
+    public static BenchRequest Decode(ReadOnlySpan<byte> payload)
+    {
+        var reader = new PayloadReader(payload);
+        return new BenchRequest(reader.Int32(), reader.Int32());
+    }
+
+    public int Encode(Span<byte> payload)
+    {
+        var writer = new PayloadWriter(payload);
+        writer.Int32(Size);
+        writer.Int32(Count);
         return writer.Length;
     }
 }

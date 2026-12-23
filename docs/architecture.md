@@ -14,14 +14,14 @@ flowchart LR
     VD[Virtual display<br/>CGVirtualDisplay]
     CAP[Capture<br/>ScreenCaptureKit + Metal tile diff]
     ENC[Frame codec<br/>lossless tiles + VideoToolbox HEVC]
-    HT[Protocol + transport<br/>AOA via libusb / ADB]
+    HT[Protocol + transport<br/>AOA via libusb]
     INJ[Input injector<br/>CGEvent tablet events]
     VD --> CAP --> ENC --> HT
     HT --> INJ
     INJ -. apps redraw .-> VD
   end
   subgraph Client["Android client · Kotlin + C++"]
-    CT[Transport<br/>USB accessory / ADB]
+    CT[Transport<br/>USB accessory]
     DEC[Decoder<br/>LZ4 tiles + MediaCodec HEVC]
     COMP[Compositor<br/>one framebuffer texture, GLES]
     PANEL[Panel<br/>SurfaceView 120 Hz, local cursor]
@@ -35,7 +35,7 @@ flowchart LR
 
 Two rules shape everything:
 
-1. **Input never waits for video.** Pen samples travel in the opposite USB direction on their own endpoint (AOA) or their own socket (ADB), and are handled on their own threads at both ends.
+1. **Input never waits for video.** Pen samples travel in the opposite USB direction on their own endpoint, and are handled on their own threads at both ends.
 2. **Only changes travel.** The host sends changed tiles, not frames. With no change on screen, nothing is captured, encoded or sent.
 
 ## 2. Modules
@@ -45,7 +45,7 @@ Two rules shape everything:
 | Project | Target | Scope | Depends on |
 |---|---|---|---|
 | `Drawbold.Core.Protocol` | `net11.0` | Message types, framing, versioning, clock sync. No I/O. | — |
-| `Drawbold.Core.Transport` | `net11.0` | `ITransport`; AOA (libusb P/Invoke) and ADB implementations. | Protocol |
+| `Drawbold.Core.Transport` | `net11.0` | `ITransport`; AOA through libusb (P/Invoke). | Protocol |
 | `Drawbold.Core.Codec` | `net11.0` | Tile codec CPU side: tile selection, XOR + LZ4/zstd, motion detection, refinement scheduling. | Protocol |
 | `Drawbold.Core.Session` | `net11.0` | Session lifecycle: handshake, wiring the pipelines, pen mapping and pressure curve, settings, stats. Owns the five interfaces. | Protocol, Transport, Codec |
 | `Drawbold.Host.Mac` | `net11.0-macos` | macOS implementations, one folder each: `Display`, `Capture` (incl. Metal shaders), `Encoder`, `Input`. | Core.Session |
@@ -64,7 +64,7 @@ Reference rules, enforced by an architecture test:
 
 | Part | Language | Scope |
 |---|---|---|
-| `app` (`com.the1mason.drawbold`) | Kotlin | Activity with full-screen `SurfaceView`, USB accessory handling, ADB socket server, foreground service, pen capture, settings. |
+| `app` (`com.the1mason.drawbold`) | Kotlin | Activity with full-screen `SurfaceView`, USB accessory handling, foreground service, pen capture, settings. |
 | `app/src/main/cpp` | C++ (NDK, CMake) | Receive loop, protocol parsing of video messages, LZ4/zstd decompression, `AMediaCodec` decode, GLES compositor, local cursor, frame pacing. |
 
 ## 3. Platform interfaces
@@ -109,11 +109,10 @@ public interface IInputInjector
 }
 
 // Blocking on purpose: the input path runs on its own thread, without the thread pool in between.
-// Video and link speed are added in phases 2 and 3.
 public interface ITransport
 {
     DeviceInfo? FindDevice();
-    Stream OpenInput(DeviceInfo device);
+    Stream Open(DeviceInfo device);               // two-way; one thread reads while another writes
 }
 ```
 
@@ -123,7 +122,7 @@ public interface ITransport
 | `IFrameSource` | ScreenCaptureKit + Metal compute tile diff | Desktop Duplication API + D3D11 compute |
 | `IEncoder` | VideoToolbox HEVC | NVENC / AMF / Media Foundation |
 | `IInputInjector` | CGEvent tablet events | `InjectSyntheticPointerInput` (`PT_PEN`) |
-| `ITransport` | AOA (libusb), ADB | same code; WinUSB driver binding |
+| `ITransport` | AOA (libusb) | same code; WinUSB driver binding |
 
 ## 4. Data flow and threading
 
@@ -192,14 +191,14 @@ The full specification is [protocol.md](protocol.md). In short:
 
 - **Framing:** each message is a little-endian header `{u16 type, u16 flags, u32 length}` followed by `length` bytes of payload. Hand-written serialization over `Span<T>` in C#, plain structs in C++/Kotlin.
 - **Versioning:** the first exchange is `Hello { protocolVersion, appVersion, capabilities }` and `HelloAck`. A different major version ends the session with an error message shown on both sides (NFR-8). Minor versions add message types or trailing fields only; unknown message types are skipped by length.
-- **Channels:** video and control (host → client) share the bulk OUT pipe; pen and control (client → host) use the bulk IN pipe. Over ADB, two sockets: one for video, one for input, both with `TCP_NODELAY`.
+- **Channels:** video and control (host → client) share the bulk OUT pipe; pen and control (client → host) use the bulk IN pipe.
 - **Clock sync:** `Ping`/`Pong` with timestamps on both clocks, NTP-style, repeated every few seconds. All latency figures use synced timestamps.
 - **Message families:** session (`Hello`, `HelloAck`, `Bye`, `Error`), display (`DisplayConfig`, `FullRefresh`), frame (`FrameBegin`, `TileBatch`, `VideoData`, `FrameEnd`), input (`PenSamples`, `PenLeave`, `MouseSamples` reserved for finger drawing), control (`Ping`, `Pong`, `Stats`, `KeyframeRequest`, `Settings`).
 - **Shared test vectors:** binary examples of every message under `tests/protocol-vectors/`, checked by tests on both sides, so the C# and C++/Kotlin implementations cannot drift.
 
 ## 6. Android client
 
-- **Entry:** an accessory intent filter starts the app when the host switches the tablet into AOA mode; the app can also be opened by hand and wait for ADB.
+- **Entry:** an accessory intent filter starts the app when the host switches the tablet into AOA mode; the app can also be opened by hand.
 - **Foreground service** of type `connectedDevice` holds the accessory file descriptor and keeps the session alive (Android 14+ rule, declared from day one).
 - **Hand-off to native:** the accessory `ParcelFileDescriptor` is passed to C++; the receive loop reads it directly. Pen writes go from Kotlin to the same descriptor's output stream.
 - **Compositor:** one persistent framebuffer texture the size of the panel. Lossless tiles are uploaded with `glTexSubImage2D`; HEVC output goes to a `SurfaceTexture` (or `AHardwareBuffer`) and is drawn into its region, about 1 ms per pass. The framebuffer is then drawn to the `SurfaceView` through the current zoom and pan transform (FR-28), with the local cursor on top.
@@ -223,7 +222,7 @@ The full specification is [protocol.md](protocol.md). In short:
 | Contract | Shared protocol vectors | C# tests and Android unit tests |
 | Loopback | Whole core session against an in-memory transport and a fake client: synthetic frames in, reconstructed framebuffer checked pixel-exact | `tests/Drawbold.Core.Session.Tests` |
 | Architecture | Reference rules from §2 | `tests/Drawbold.Architecture.Tests` |
-| Device | Throughput and latency benches over AOA and ADB | `tools/` |
+| Device | Throughput and latency bench over AOA | `tools/` |
 | Manual | Drawing-app test matrix, soak test | checklist in `docs/testing.md` (phase 1) |
 
 Latency: every message carries a timestamp; with clock sync the host and client compute each stage (pen → inject, capture → send, receive → present). End-to-end latency is checked with a 240 fps camera (NFR-1). Results are recorded in `docs/measurements.md`.

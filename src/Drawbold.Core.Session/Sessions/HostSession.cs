@@ -64,7 +64,9 @@ public sealed class HostSession(Stream stream, PenInput pen, string appVersion)
 
     private HelloAck Handshake()
     {
+        _messages.Write(default(Sync));
         _messages.Write(new Hello(ProtocolVersion.Current, appVersion));
+        _messages.ReadSync();
         var type = _messages.Read(out var payload);
         if (type == MessageType.Error)
         {

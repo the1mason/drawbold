@@ -8,10 +8,10 @@ namespace Drawbold.Core.Protocol.Tests;
 public class VectorTests
 {
     [Fact]
-    public void Hello_matches() => Matches("hello", new Hello(new(0, 1), "0.1.0"));
+    public void Hello_matches() => Matches("hello", new Hello(new(0, 2), "0.1.0"));
 
     [Fact]
-    public void HelloAck_matches() => Matches("hello-ack", new HelloAck(new(0, 1), "0.1.0-é", 2800, 1752));
+    public void HelloAck_matches() => Matches("hello-ack", new HelloAck(new(0, 2), "0.1.0-é", 2800, 1752));
 
     [Fact]
     public void Error_matches() => Matches("error", new ErrorMessage(ErrorCode.VersionMismatch, "Update the app"));
@@ -27,6 +27,25 @@ public class VectorTests
 
     [Fact]
     public void PenLeave_matches() => Matches("pen-leave", new PenLeave(3000000));
+
+    [Fact]
+    public void BenchRequest_matches() => Matches("bench-request", new BenchRequest(65536, 1000));
+
+    [Fact]
+    public void Sync_matches()
+    {
+        Matches("sync", default(Sync));
+        Assert.Equal(Load("sync", MessageType.Sync), Sync.Bytes[MessageHeader.Size..]);
+        Assert.Equal(MessageHeader.Decode(Sync.Bytes), new MessageHeader(MessageType.Sync, 8));
+    }
+
+    [Fact]
+    public void Versions_before_1_must_match_exactly()
+    {
+        Assert.False(new ProtocolVersion(0, 1).IsCompatibleWith(new(0, 2)));
+        Assert.True(new ProtocolVersion(1, 1).IsCompatibleWith(new(1, 2)));
+        Assert.False(new ProtocolVersion(1, 0).IsCompatibleWith(new(2, 0)));
+    }
 
     [Fact]
     public void PenSamples_match()
