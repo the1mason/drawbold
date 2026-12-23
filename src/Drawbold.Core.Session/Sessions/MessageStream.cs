@@ -9,6 +9,7 @@ internal sealed class MessageStream(Stream stream)
 {
     private byte[] _in = new byte[65536];
     private readonly byte[] _out = new byte[2048];
+    private readonly byte[] _videoOut = new byte[VideoDataMessage.MaxLength];
     private readonly Lock _writeLock = new();
 
     /// <summary>Skips whatever an earlier session left in the connection, up to and including <see cref="Sync"/>.</summary>
@@ -36,6 +37,24 @@ internal sealed class MessageStream(Stream stream)
         stream.ReadExactly(_in, 0, header.Length);
         payload = _in.AsSpan(0, header.Length);
         return header.Type;
+    }
+
+    /// <summary>Sends a frame in parts, so that other messages can go in between. One thread only.</summary>
+    public void WriteVideo(uint frame, ReadOnlySpan<byte> data, bool isKeyframe)
+    {
+        const int DataOffset = MessageHeader.Size + VideoDataMessage.FieldsLength;
+        while (!data.IsEmpty)
+        {
+            var part = data[..Math.Min(data.Length, VideoDataMessage.MaxDataLength)];
+            data = data[part.Length..];
+            new MessageHeader(MessageType.VideoData, VideoDataMessage.FieldsLength + part.Length).Encode(_videoOut);
+            new VideoDataMessage(frame, isKeyframe, data.IsEmpty).Encode(_videoOut.AsSpan(MessageHeader.Size));
+            part.CopyTo(_videoOut.AsSpan(DataOffset));
+            lock (_writeLock)
+            {
+                stream.Write(_videoOut, 0, DataOffset + part.Length);
+            }
+        }
     }
 
     public void Write<T>(in T message)

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-macos</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>osx-arm64</RuntimeIdentifier>
+    <ApplicationId>com.the1mason.drawbold.displaybench</ApplicationId>
+    <EnableCodeSigning>true</EnableCodeSigning>
+    <CodesignKey>Drawbold Development</CodesignKey>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Drawbold.Host.Mac/Drawbold.Host.Mac.csproj" />
+  </ItemGroup>
+</Project>

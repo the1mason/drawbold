@@ -16,8 +16,8 @@ import kotlin.concurrent.thread
 internal class ClientSession(
     source: TransferSource,
     private val output: OutputStream,
-    private val panelWidth: Int,
-    private val panelHeight: Int,
+    private val panel: Panel,
+    private val video: VideoSink,
     private val silenceNanos: Long = 6_000_000_000,
     private val onStatus: (String) -> Unit,
 ) {
@@ -72,7 +72,13 @@ internal class ClientSession(
     }
 
     /** Serves one session. Returns true if the host has already started the next one. */
-    private fun serve(): Boolean {
+    private fun serve(): Boolean = try {
+        serveMessages()
+    } finally {
+        video.onEnd()
+    }
+
+    private fun serveMessages(): Boolean {
         try {
             when (val hello = reader.read()) {
                 is HostMessage.Hello -> if (!accept(hello)) return false
@@ -105,7 +111,7 @@ internal class ClientSession(
             onStatus(text)
             return false
         }
-        outgoing.offer(Protocol.helloAck(BuildConfig.VERSION_NAME, panelWidth, panelHeight))
+        outgoing.offer(Protocol.helloAck(BuildConfig.VERSION_NAME, panel))
         lastReceived = System.nanoTime()
         connected = true
         onStatus("Connected")
@@ -116,6 +122,8 @@ internal class ClientSession(
     private fun handle(message: HostMessage): Boolean {
         when (message) {
             is HostMessage.Ping -> outgoing.offer(Protocol.pong(message.hostTime, System.nanoTime()))
+            is HostMessage.VideoStart -> video.onStart(message)
+            is HostMessage.VideoData -> video.onData(message)
             is HostMessage.BenchRequest -> sendBenchData(message)
             is HostMessage.Error -> {
                 disconnect(message.text)

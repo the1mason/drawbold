@@ -12,7 +12,7 @@ public class PenInputTests
 
     private readonly Recorder _recorder = new();
     private readonly PenInput _input;
-    private DesktopArea _area = new(0, 0, 1000, 500);
+    private DesktopArea? _area = new(0, 0, 1000, 500);
 
     public PenInputTests() => _input = new PenInput(_recorder, () => _area);
 
@@ -34,6 +34,28 @@ public class PenInputTests
 
         Assert.Equal(["enter", "Down Primary", "Up Primary", "leave"], _recorder.Log);
         Assert.Equal(0, _recorder.Events[^1].Pressure);
+    }
+
+    [Fact]
+    public void Without_a_picture_the_pen_is_released_and_does_nothing()
+    {
+        Process(Touch);
+        _area = null;
+        Process(Touch, Hover);
+
+        Assert.Equal(["enter", "Down Primary", "Up Primary", "leave"], _recorder.Log);
+    }
+
+    [Fact]
+    public void Fingers_move_and_click_the_mouse()
+    {
+        var mouse = new MouseInput(_recorder, () => _area);
+        mouse.Process(new MouseSample(0.5f, 0.5f, true, 1));
+        mouse.Process(new MouseSample(1, 0.5f, true, 2));
+        mouse.Process(new MouseSample(1, 1, false, 3));
+        mouse.Release();
+
+        Assert.Equal(["mouse Down 500 250", "mouse Drag 1000 250", "mouse Up 1000 500"], _recorder.Log);
     }
 
     [Fact]
@@ -126,5 +148,7 @@ public class PenInputTests
             Log.Add($"{penEvent.Phase} {penEvent.Button}");
             Events.Add(penEvent);
         }
+
+        public void InjectMouse(PenPhase phase, double x, double y) => Log.Add($"mouse {phase} {x} {y}");
     }
 }

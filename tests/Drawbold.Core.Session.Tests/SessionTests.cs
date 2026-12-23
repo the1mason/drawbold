@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Drawbold.Core.Protocol;
+using Drawbold.Core.Session.Display;
 using Drawbold.Core.Session.Pen;
 using Drawbold.Core.Session.Sessions;
 using Drawbold.Core.Transport;
@@ -14,16 +15,17 @@ namespace Drawbold.Core.Session.Tests;
 public sealed class SessionTests : IDisposable
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
-    private static readonly HelloAck Ack = new(ProtocolVersion.Current, "test", 2800, 1752);
+    private static readonly HelloAck Ack = new(ProtocolVersion.Current, "test", 2800, 1752, 120);
     private static readonly PenSample Touch = new(0.5f, 0.5f, 0.5f, 0, 0, true, false);
 
     private readonly FakeTransport _transport = new();
     private readonly Recorder _recorder = new();
+    private readonly FakePlatform _platform = new();
     private readonly SessionRunner _runner;
 
     public SessionTests()
     {
-        _runner = new SessionRunner(_transport, new PenInput(_recorder, () => new DesktopArea(0, 0, 100, 100)), "test");
+        _runner = new SessionRunner(_transport, _recorder, _platform, DisplayMode.NativeFor, "test");
         _runner.StatusChanged += status => _recorder.Log.Add(status.Text);
     }
 
@@ -94,7 +96,9 @@ public sealed class SessionTests : IDisposable
     {
         using var tablet = Connect();
 
-        Assert.Equal(MessageType.Ping, tablet.Messages.Read(out _));
+        while (tablet.Messages.Read(out _) != MessageType.Ping)
+        {
+        }
     }
 
     [Fact]
@@ -117,7 +121,7 @@ public sealed class SessionTests : IDisposable
         while (true)
         {
             var type = tablet.Messages.Read(out var payload);
-            if (type != MessageType.Ping)
+            if (type is not (MessageType.Ping or MessageType.VideoStart))
             {
                 Assert.Equal(MessageType.Error, type);
                 Assert.Equal(ErrorCode.Malformed, ErrorMessage.Decode(payload).Code);
@@ -138,11 +142,96 @@ public sealed class SessionTests : IDisposable
         Expect(error.Text);
     }
 
+    [Fact]
+    public void A_captured_frame_reaches_the_tablet_whole_and_its_answer_is_counted()
+    {
+        using var tablet = Connect();
+        var data = new byte[150_000];
+        Random.Shared.NextBytes(data);
+        _platform.EncodedData = data;
+
+        _platform.Capture();
+
+        var (frame, received) = tablet.ReadFrame();
+        Assert.Equal(data, received);
+        tablet.Messages.Write(new FrameShown(frame, 1, 2));
+        tablet.SendSamples(Touch);
+        Expect("enter", "Down");
+        Assert.Contains("(1 measurements)", _runner.Report()!.Split('\n').Single(l => l.StartsWith("Arrival", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_key_frame_is_sent_on_request_without_a_new_picture()
+    {
+        using var tablet = Connect();
+        _platform.Capture();
+        tablet.ReadFrame();
+
+        tablet.Messages.Write(default(KeyframeRequest));
+
+        tablet.ReadFrame();
+        Assert.Equal([true, true], _platform.Keyframes);
+    }
+
+    [Fact]
+    public void The_display_disappears_with_the_connection()
+    {
+        using (Connect())
+        {
+            Assert.NotNull(_runner.DisplayArea);
+        }
+
+        Expect("Open Drawbold on the tablet");
+        Assert.Null(_runner.DisplayArea);
+        Assert.Equal(1, _platform.DisposedDisplays);
+    }
+
+    [Fact]
+    public void A_display_that_macOS_took_away_releases_the_pen()
+    {
+        using var tablet = Connect();
+        tablet.SendSamples(Touch);
+        Expect("enter", "Down");
+
+        _platform.Area = default;
+        tablet.SendSamples(Touch);
+
+        Expect("Up", "leave");
+    }
+
+    [Fact]
+    public void A_picture_that_fails_is_reported_and_tried_again()
+    {
+        using var tablet = Connect();
+
+        _platform.StopCapture("The screen went away");
+
+        Expect("Connected (2800×1752, USB 480 Mb/s)");
+        Assert.Equal("The screen went away", _runner.Status.Warning);
+        Expect("Connected (2800×1752, USB 480 Mb/s)");
+        Assert.NotEqual("The screen went away", _runner.Status.Warning);
+        _platform.Capture();
+        tablet.ReadFrame();
+    }
+
+    [Fact]
+    public void Fingers_act_as_a_mouse_and_are_released_with_the_connection()
+    {
+        using var tablet = Connect();
+        tablet.SendMouse(new MouseSample(0.5f, 0.5f, true, 1), new MouseSample(0.6f, 0.5f, true, 2));
+        Expect("mouse Down", "mouse Drag");
+
+        tablet.Dispose();
+
+        Expect("mouse Up");
+    }
+
     private FakeTablet Connect()
     {
         _runner.Start();
         var tablet = Accept();
         Expect("Connected (2800×1752, USB 480 Mb/s)");
+        Assert.True(SpinWait.SpinUntil(() => _platform.IsCapturing, Timeout), "The capture did not start");
         return tablet;
     }
 
@@ -179,6 +268,31 @@ public sealed class SessionTests : IDisposable
             var length = PenSamplesMessage.Encode(samples, buffer.AsSpan(MessageHeader.Size));
             new MessageHeader(MessageType.PenSamples, length).Encode(buffer);
             stream.Write(buffer, 0, MessageHeader.Size + length);
+        }
+
+        public void SendMouse(params MouseSample[] samples)
+        {
+            var buffer = new byte[MessageHeader.Size + MouseSamplesMessage.MaxLength];
+            var length = MouseSamplesMessage.Encode(samples, buffer.AsSpan(MessageHeader.Size));
+            new MessageHeader(MessageType.MouseSamples, length).Encode(buffer);
+            stream.Write(buffer, 0, MessageHeader.Size + length);
+        }
+
+        public (uint Number, byte[] Data) ReadFrame()
+        {
+            var frame = new List<byte>();
+            while (true)
+            {
+                if (Messages.Read(out var payload) == MessageType.VideoData)
+                {
+                    var part = VideoDataMessage.Decode(payload, out var data);
+                    frame.AddRange(data);
+                    if (part.IsLast)
+                    {
+                        return (part.Frame, frame.ToArray());
+                    }
+                }
+            }
         }
 
         public void Dispose() => stream.Dispose();
@@ -220,5 +334,7 @@ public sealed class SessionTests : IDisposable
         public void SetProximity(bool inRange) => Log.Add(inRange ? "enter" : "leave");
 
         public void Inject(in PenEvent penEvent) => Log.Add(penEvent.Phase.ToString());
+
+        public void InjectMouse(PenPhase phase, double x, double y) => Log.Add("mouse " + phase);
     }
 }

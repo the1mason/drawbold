@@ -12,6 +12,9 @@ internal class ProtocolException(message: String) : IOException(message)
 /** The host has started over; its Hello comes next. */
 internal class HostRestarted : Exception()
 
+/** The screen, in landscape. */
+internal data class Panel(val width: Int, val height: Int, val refreshRate: Int)
+
 /** One stylus reading; see docs/protocol.md §4 for the units. */
 internal data class PenSample(
     val time: Long,
@@ -24,6 +27,9 @@ internal data class PenSample(
     val sideButton: Boolean,
 )
 
+/** One reading of a finger that acts as a mouse. Positions are fractions of the display. */
+internal data class MouseSample(val time: Long, val x: Float, val y: Float, val isDown: Boolean)
+
 /** Messages that the host sends. */
 internal sealed interface HostMessage {
     data class Hello(val major: Int, val minor: Int, val appVersion: String) : HostMessage
@@ -31,13 +37,25 @@ internal sealed interface HostMessage {
     data object Bye : HostMessage
     data class Ping(val hostTime: Long) : HostMessage
     data class BenchRequest(val size: Int, val count: Int) : HostMessage
+    data class VideoStart(val width: Int, val height: Int, val refreshRate: Int) : HostMessage
+
+    /** A part of a frame, at [offset] in [bytes]. Valid only until the next message is read. */
+    class VideoData(
+        val frame: Int,
+        val isKeyframe: Boolean,
+        val isLast: Boolean,
+        val bytes: ByteArray,
+        val offset: Int,
+        val length: Int,
+    ) : HostMessage
+
     data object Unknown : HostMessage
 }
 
 /** Encodes and decodes messages as docs/protocol.md describes. */
 internal object Protocol {
     const val MAJOR = 0
-    const val MINOR = 2
+    const val MINOR = 3
 
     const val ERROR_VERSION_MISMATCH = 1
     const val ERROR_MALFORMED = 2
@@ -50,6 +68,8 @@ internal object Protocol {
     private const val MAX_UNKNOWN_LENGTH = 65536
     private const val MAX_STRING_LENGTH = 256
     private const val SAMPLE_SIZE = 32
+    private const val MOUSE_SAMPLE_SIZE = 20
+    private const val VIDEO_FIELDS_SIZE = 8
 
     private const val HELLO = 1
     private const val HELLO_ACK = 2
@@ -60,6 +80,11 @@ internal object Protocol {
     private const val SYNC = 7
     private const val PEN_SAMPLES = 16
     private const val PEN_LEAVE = 17
+    private const val MOUSE_SAMPLES = 18
+    private const val VIDEO_START = 32
+    private const val VIDEO_DATA = 33
+    private const val KEYFRAME_REQUEST = 34
+    private const val FRAME_SHOWN = 35
     private const val BENCH_REQUEST = 240
     private const val BENCH_DATA = 241
 
@@ -69,14 +94,15 @@ internal object Protocol {
 
     fun benchData(size: Int): ByteArray = message(BENCH_DATA, size) {}
 
-    fun helloAck(appVersion: String, panelWidth: Int, panelHeight: Int): ByteArray {
+    fun helloAck(appVersion: String, panel: Panel): ByteArray {
         val version = appVersion.toByteArray()
-        return message(HELLO_ACK, 10 + version.size) {
+        return message(HELLO_ACK, 12 + version.size) {
             putShort(MAJOR.toShort())
             putShort(MINOR.toShort())
             putString(version)
-            putShort(panelWidth.toShort())
-            putShort(panelHeight.toShort())
+            putShort(panel.width.toShort())
+            putShort(panel.height.toShort())
+            putShort(panel.refreshRate.toShort())
         }
     }
 
@@ -114,6 +140,28 @@ internal object Protocol {
 
     fun penLeave(time: Long): ByteArray = message(PEN_LEAVE, 8) { putLong(time) }
 
+    fun mouseSamples(samples: List<MouseSample>): ByteArray {
+        require(samples.size in 1..MAX_SAMPLES)
+        return message(MOUSE_SAMPLES, 4 + samples.size * MOUSE_SAMPLE_SIZE) {
+            putShort(samples.size.toShort())
+            putShort(0)
+            for (sample in samples) {
+                putLong(sample.time)
+                putFloat(sample.x)
+                putFloat(sample.y)
+                putInt(if (sample.isDown) 1 else 0)
+            }
+        }
+    }
+
+    fun keyframeRequest(): ByteArray = message(KEYFRAME_REQUEST, 0) {}
+
+    fun frameShown(frame: Int, received: Long, shown: Long): ByteArray = message(FRAME_SHOWN, 20) {
+        putInt(frame)
+        putLong(received)
+        putLong(shown)
+    }
+
     /**
      * Reads the messages of the host. The payload buffer is reused, so that large messages do not cause garbage.
      *
@@ -140,7 +188,7 @@ internal object Protocol {
             fields.getShort()
             val length = fields.getInt().toLong() and 0xFFFFFFFFL
             val limit = when (type) {
-                in HELLO..SYNC, BENCH_REQUEST -> MAX_LENGTH
+                in HELLO..SYNC, VIDEO_START, BENCH_REQUEST -> MAX_LENGTH
                 BENCH_DATA -> MAX_BENCH_SIZE
                 else -> MAX_UNKNOWN_LENGTH
             }
@@ -158,6 +206,14 @@ internal object Protocol {
             PING -> {
                 payload.need(8)
                 HostMessage.Ping(payload.getLong())
+            }
+            VIDEO_START -> HostMessage.VideoStart(payload.u16(), payload.u16(), payload.u16())
+            VIDEO_DATA -> {
+                payload.need(VIDEO_FIELDS_SIZE)
+                val frame = payload.getInt()
+                val flags = payload.getInt()
+                HostMessage.VideoData(
+                    frame, flags and 1 != 0, flags and 2 != 0, payload.array(), VIDEO_FIELDS_SIZE, payload.remaining())
             }
             BENCH_REQUEST -> {
                 payload.need(8)

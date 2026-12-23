@@ -16,7 +16,7 @@ public interface IMessage<TSelf>
 
 public readonly record struct ProtocolVersion(int Major, int Minor)
 {
-    public static ProtocolVersion Current { get; } = new(0, 2);
+    public static ProtocolVersion Current { get; } = new(0, 3);
 
     // Before 1.0 every version may change anything.
     public bool IsCompatibleWith(ProtocolVersion other) => Major == other.Major && (Major > 0 || Minor == other.Minor);
@@ -50,16 +50,21 @@ public readonly record struct Hello(ProtocolVersion Version, string AppVersion) 
     }
 }
 
-public readonly record struct HelloAck(ProtocolVersion Version, string AppVersion, int PanelWidth, int PanelHeight)
-    : IMessage<HelloAck>
+public readonly record struct HelloAck(
+    ProtocolVersion Version, string AppVersion, int PanelWidth, int PanelHeight, int RefreshRate) : IMessage<HelloAck>
 {
     public static MessageType Type => MessageType.HelloAck;
 
     public static HelloAck Decode(ReadOnlySpan<byte> payload)
     {
         var reader = new PayloadReader(payload);
-        return new HelloAck(
-            new ProtocolVersion(reader.UInt16(), reader.UInt16()), reader.String(), reader.UInt16(), reader.UInt16());
+        var version = new ProtocolVersion(reader.UInt16(), reader.UInt16());
+        var appVersion = reader.String();
+
+        // Another version may have other fields; its number is all that matters then.
+        return version.IsCompatibleWith(ProtocolVersion.Current)
+            ? new HelloAck(version, appVersion, reader.UInt16(), reader.UInt16(), reader.UInt16())
+            : new HelloAck(version, appVersion, 0, 0, 0);
     }
 
     public int Encode(Span<byte> payload)
@@ -70,6 +75,7 @@ public readonly record struct HelloAck(ProtocolVersion Version, string AppVersio
         writer.String(AppVersion);
         writer.UInt16(PanelWidth);
         writer.UInt16(PanelHeight);
+        writer.UInt16(RefreshRate);
         return writer.Length;
     }
 }

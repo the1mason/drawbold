@@ -15,6 +15,11 @@ public enum MessageType
     Sync = 7,
     PenSamples = 16,
     PenLeave = 17,
+    MouseSamples = 18,
+    VideoStart = 32,
+    VideoData = 33,
+    KeyframeRequest = 34,
+    FrameShown = 35,
     BenchRequest = 240,
     BenchData = 241,
 }
@@ -37,6 +42,8 @@ public readonly record struct MessageHeader(MessageType Type, int Length)
         var limit = type switch
         {
             MessageType.PenSamples => PenSamplesMessage.MaxLength,
+            MessageType.MouseSamples => MouseSamplesMessage.MaxLength,
+            MessageType.VideoData => VideoDataMessage.MaxLength,
             MessageType.BenchData => MaxLength,
             _ when Enum.IsDefined(type) => 1024,
             _ => 65536,

@@ -5,13 +5,19 @@ using Drawbold.Core.Protocol;
 namespace Drawbold.Core.Session.Pen;
 
 /// <summary>An area of the desktop in its global coordinates.</summary>
-public readonly record struct DesktopArea(double X, double Y, double Width, double Height);
+public readonly record struct DesktopArea(double X, double Y, double Width, double Height)
+{
+    /// <summary>The point at a fraction of the width and height.</summary>
+    public (double X, double Y) At(double x, double y) =>
+        (X + (Math.Clamp(x, 0, 1) * Width), Y + (Math.Clamp(y, 0, 1) * Height));
+}
 
 /// <summary>
 /// Turns pen samples into pen events: maps them to the desktop, applies the pressure curve and
 /// tracks which button is down. Not thread-safe; belongs to the input reader thread.
 /// </summary>
-public sealed class PenInput(IInputInjector injector, Func<DesktopArea> target)
+/// <param name="target">Where the tablet's picture is, or null while there is none; the pen does nothing then.</param>
+public sealed class PenInput(IInputInjector injector, Func<DesktopArea?> target)
 {
     private bool _inRange;
     private PenButton _held;
@@ -24,6 +30,12 @@ public sealed class PenInput(IInputInjector injector, Func<DesktopArea> target)
 
     public void Process(in PenSample sample)
     {
+        if (target() is not { } area)
+        {
+            Leave();
+            return;
+        }
+
         if (!_inRange)
         {
             _inRange = true;
@@ -33,17 +45,17 @@ public sealed class PenInput(IInputInjector injector, Func<DesktopArea> target)
         var wanted = WantedButton(sample);
         if (_held != PenButton.None && wanted != _held)
         {
-            Emit(sample, PenPhase.Up, _held);
+            Emit(sample, area, PenPhase.Up, _held);
             _held = PenButton.None;
         }
 
         if (wanted == PenButton.None)
         {
-            Emit(sample, PenPhase.Hover, PenButton.None);
+            Emit(sample, area, PenPhase.Hover, PenButton.None);
         }
         else
         {
-            Emit(sample, _held == PenButton.None ? PenPhase.Down : PenPhase.Drag, wanted);
+            Emit(sample, area, _held == PenButton.None ? PenPhase.Down : PenPhase.Drag, wanted);
             _held = wanted;
         }
     }
@@ -85,16 +97,16 @@ public sealed class PenInput(IInputInjector injector, Func<DesktopArea> target)
         return sample.InContact ? PenButton.Primary : PenButton.None;
     }
 
-    private void Emit(in PenSample sample, PenPhase phase, PenButton button)
+    private void Emit(in PenSample sample, in DesktopArea area, PenPhase phase, PenButton button)
     {
-        var area = target();
+        var (x, y) = area.At(sample.X, sample.Y);
         var (tiltX, tiltY) = PenTilt.ToAxes(sample.Tilt, sample.Orientation);
         var pressure = sample.InContact && phase != PenPhase.Up ? Curve.Apply(sample.Pressure) : 0;
         _last = new PenEvent(
             phase,
             button,
-            area.X + (Math.Clamp(sample.X, 0, 1) * area.Width),
-            area.Y + (Math.Clamp(sample.Y, 0, 1) * area.Height),
+            x,
+            y,
             pressure,
             tiltX,
             tiltY);

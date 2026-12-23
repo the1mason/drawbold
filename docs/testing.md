@@ -12,7 +12,7 @@ Checks that need a real tablet, a real pen and a real drawing app. Automated tes
 
 ## Pen in Krita (phase 1 gate)
 
-The tablet covers the whole main display, so shapes are slightly stretched until phase 3.
+In phases 1 and 2 the tablet covered the whole main display; from phase 3 on it has a display of its own, so move Krita there.
 
 | # | Requirement | Steps | Expected | Date | Result |
 |---|---|---|---|---|---|
@@ -54,5 +54,33 @@ Percentiles cover the last 8192 messages, of 37181 over ADB and 24746 over AOA. 
 | 5 | Restarts | During a session, quit and reopen the Mac app. Then swipe away and reopen the tablet app. | It reconnects both times. | 2026-12-23 | Pass |
 | 6 | Other apps | Open Image Capture, then plug in. | It still connects. | 2026-12-23 | Pass |
 | 7 | Pen | Repeat pen checks 1–8 above. | All pass over AOA. | 2026-12-23 | Pass |
+
+## Display (phase 3 gate)
+
+Allow **Screen Recording** in the app's menu first. Settings on the tablet open with a three-finger tap.
+
+| # | Requirement | Steps | Expected | Date | Result |
+|---|---|---|---|---|---|
+| 1 | FR-1 display | Connect. Open System Settings → Displays. Move a window to the tablet. Unplug. | "Drawbold" is an extended display and disappears when unplugged. | 2026-12-24 | Pass |
+| 2 | FR-2 sizes | Choose every size in **Display Size**. | All four work; text is sharpest in the one marked so. | 2026-12-24 | Pass |
+| 3 | FR-3 refresh rate | Move a window around and open **Statistics…** | The display runs at 120 Hz; about as many frames are shown as captured. | 2026-12-24 | Pass |
+| 4 | FR-4 full screen | Look at the edges. | No bars, no black borders. | 2026-12-24 | Pass |
+| 5 | FR-9 colors | Show the same photo and color bars on both screens. | They look alike, apart from the panels themselves. | 2026-12-24 | Pass |
+| 6 | FR-10 position | Touch the four corners and the middle at every size, also after moving the display in System Settings. | The Mac's cursor is exactly under the tip. | 2026-12-24 | Pass |
+| 7 | FR-17 cursor | Hover quickly. | The circle follows the pen without visible lag; no second cursor. | 2026-12-24 | Pass |
+| 8 | FR-28 zoom | Zoom with two fingers, pan, draw, reset the zoom. | Lines appear under the tip at every zoom. | 2026-12-24 | Pass |
+| 9 | FR-27 fingers | Draw with a finger, first with the setting off, then on. | Off: nothing. On: it draws like a mouse. | 2026-12-24 | Pass |
+| 10 | FR-16 palm | Rest your palm while drawing, with the setting on and off. | On: no stray marks, no zoom. | 2026-12-24 | Fail: a hand zoomed the picture. Fixed since; repeat |
+| 11 | App switch | Go to the tablet's home screen and back; lock and unlock it. | The picture returns within a second. | 2026-12-24 | Pass |
+| 12 | Mac sleep | Let the Mac's screens sleep and wake them. | The picture returns. | 2026-12-24 | Pass |
+| 13 | FR-26 | Open **Statistics…** while drawing. | All values update. | 2026-12-24 | Pass |
+| 14 | NFR-1 latency | Film a pen stroke at 240 fps; count frames from touch to line. | 30–50 ms; record it in [measurements.md](measurements.md). | 2026-12-24 | Not measured: no 240 fps camera. No delay noticeable while drawing |
+| 15 | Stability | Draw for 30 minutes. | No failure; note how warm the tablet gets. | 2026-12-24 | Pass; warmth not noted |
+| 16 | FR-30 rotation | Turn with two fingers, also to a quarter turn and back; draw with tilt at each angle. | It snaps near quarter turns; lines appear under the tip; the change of view does not flash. | | |
+| 17 | FR-31 lock | Lock zoom and rotation in the settings; put your hand and two fingers on the glass. | The picture does not move; a three-finger tap opens the settings. | | |
+
+**Open:** on 2026-12-24 the brush once jumped to the top right, cause unknown. If it happens again, run `adb logcat -d -s Drawbold` soon after: a line "Pen jumped" means that the tablet reported it, no line means that the Mac side caused it.
+
+Without a tablet, `tools/Drawbold.DisplayBench` runs the Mac side alone.
 
 Throughput and round trips are measured with `dotnet run -c Release --project tools/Drawbold.UsbBench -- <serial>` while the Mac app is not running. Results go to `docs/measurements.md`.

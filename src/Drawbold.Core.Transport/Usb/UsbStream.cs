@@ -16,6 +16,7 @@ internal sealed unsafe class UsbStream : Stream
     // Android's accessory driver sends at most 16 KB at a time.
     private const int TransferSize = 16384;
     private const int TransferCount = 8;
+    private const int SmallestPacket = 512; // USB 2.0; USB 3 uses 1024
     private const byte BulkTransfer = 2;
 
     private const int StatusCompleted = 0;
@@ -117,6 +118,15 @@ internal sealed unsafe class UsbStream : Stream
                 if (sent != buffer.Length)
                 {
                     throw new IOException("Cannot send to the tablet");
+                }
+
+                // A read on the tablet ends with 16 KB or with a packet that is not full. If this
+                // write gave it neither, end it, or the data stays there until the next write.
+                if (buffer.Length % TransferSize != 0 && buffer.Length % SmallestPacket == 0)
+                {
+                    Check(
+                        libusb_bulk_transfer(_handle, _output, data, 0, out _, (uint)WriteTimeout),
+                        "Cannot send to the tablet");
                 }
             }
         }

@@ -9,4 +9,7 @@ public interface IInputInjector
     void SetProximity(bool inRange);
 
     void Inject(in PenEvent penEvent);
+
+    /// <summary>Moves the mouse or its left button, without any tablet data. Positions are as in <see cref="PenEvent"/>.</summary>
+    void InjectMouse(PenPhase phase, double x, double y);
 }

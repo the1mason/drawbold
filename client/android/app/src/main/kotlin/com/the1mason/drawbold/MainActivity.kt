@@ -3,6 +3,7 @@
 package com.the1mason.drawbold
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -13,9 +14,12 @@ import android.os.Bundle
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.FrameLayout
 
-class MainActivity : Activity() {
+internal class MainActivity : Activity(), PenListener {
     private lateinit var penView: PenView
+    private lateinit var picture: PictureView
+    private lateinit var settings: Settings
     private lateinit var usbManager: UsbManager
 
     private val permissionResult = object : BroadcastReceiver() {
@@ -30,12 +34,41 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         usbManager = getSystemService(UsbManager::class.java)
         registerReceiver(permissionResult, IntentFilter(ACTION_PERMISSION), RECEIVER_NOT_EXPORTED)
-        penView = PenView(this, object : PenListener {
-            override fun onSamples(samples: List<PenSample>) = AccessoryService.send(Protocol.penSamples(samples))
-
-            override fun onLeave(time: Long) = AccessoryService.send(Protocol.penLeave(time))
+        settings = Settings(this)
+        penView = PenView(this, settings, this)
+        picture = PictureView(this, AccessoryService::setSurface)
+        setContentView(FrameLayout(this).apply {
+            addView(picture)
+            addView(penView)
         })
-        setContentView(penView)
+    }
+
+    override fun onSamples(samples: List<PenSample>) = AccessoryService.send(Protocol.penSamples(samples))
+
+    override fun onLeave(time: Long) = AccessoryService.send(Protocol.penLeave(time))
+
+    override fun onMouse(samples: List<MouseSample>) = AccessoryService.send(Protocol.mouseSamples(samples))
+
+    override fun onViewport(viewport: Viewport) {
+        picture.viewport = viewport
+    }
+
+    override fun onSettings() {
+        val names = arrayOf(
+            getString(R.string.palm_rejection), getString(R.string.view_lock), getString(R.string.finger_drawing))
+        val values = booleanArrayOf(settings.palmRejection, settings.viewLock, settings.fingerDrawing)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings)
+            .setMultiChoiceItems(names, values) { _, index, value ->
+                when (index) {
+                    0 -> settings.palmRejection = value
+                    1 -> settings.viewLock = value
+                    else -> settings.fingerDrawing = value
+                }
+            }
+            .setNeutralButton(R.string.reset_view) { _, _ -> penView.resetView() }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     override fun onDestroy() {
@@ -52,12 +85,20 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         AccessoryService.onStatus = { status -> runOnUiThread { penView.status = status } }
+        AccessoryService.onPicture = { shown ->
+            runOnUiThread {
+                penView.hasPicture = shown
+                if (shown) picture.onPictureShown()
+            }
+        }
         penView.status = AccessoryService.status
+        penView.hasPicture = AccessoryService.hasPicture
         connect()
     }
 
     override fun onStop() {
         AccessoryService.onStatus = null
+        AccessoryService.onPicture = null
         // Another app gets the pen now; do not leave a stroke hanging.
         AccessoryService.send(Protocol.penLeave(System.nanoTime()))
         super.onStop()

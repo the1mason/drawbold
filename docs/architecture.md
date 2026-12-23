@@ -69,43 +69,36 @@ Reference rules, enforced by an architecture test:
 
 ## 3. Platform interfaces
 
-Defined in `Drawbold.Core.Session`, except `ITransport`, which is in `Drawbold.Core.Transport`. `IInputInjector` and `ITransport` are as built in phase 1; the others are sketches that settle in phase 3.
+Defined in `Drawbold.Core.Session`, except `ITransport`, which is in `Drawbold.Core.Transport`. As built in phase 3; phase 4 adds the tile diff to `ICapturedFrame` and regions to `IEncoder`. `IDisplayPlatform` creates the three that belong to the picture.
 
 ```csharp
-public interface IVirtualDisplay : IAsyncDisposable
+public interface IVirtualDisplay : IDisposable    // exists until disposed
 {
-    DisplayInfo Info { get; }                     // id, pixel size, point size, scale, refresh, origin in global space, rotation
-    IReadOnlyList<DisplayMode> Modes { get; }
-    ValueTask CreateAsync(DisplayMode mode, CancellationToken ct);
-    ValueTask SetModeAsync(DisplayMode mode, CancellationToken ct);
-    event Action<DisplayInfo> Changed;            // rearranged, mode changed, removed by the OS
+    DesktopArea Area { get; }                     // in global desktop space; read for every pen sample
+    double RefreshRate { get; }
+    void SetMode(DisplayMode mode);               // a "looks like" size in points
 }
 
-public interface IFrameSource : IAsyncDisposable
+public interface IFrameSource : IDisposable       // delivers ICapturedFrame through a callback
 {
-    ValueTask StartAsync(DisplayInfo display, CaptureOptions options, CancellationToken ct);
-    ChannelReader<CapturedFrame> Frames { get; }  // latest-wins channel, capacity 1
+    bool ShowsCursor { set; }                     // off while the tablet draws its own cursor
 }
 
-// A frame stays on the GPU. ChangedTiles comes from the GPU tile diff.
-public sealed class CapturedFrame : IDisposable
+public interface ICapturedFrame : IDisposable     // stays on the GPU
 {
-    public long CaptureTimestamp { get; }         // host monotonic clock, ns
-    public TileMask ChangedTiles { get; }
-    public IFrameSurface Surface { get; }          // read tile pixels; hand to IEncoder
+    long CaptureTime { get; }                     // host monotonic clock, ns
 }
 
-public interface IEncoder : IDisposable           // hardware video encoder for motion regions
+public interface IEncoder : IDisposable           // delivers EncodedFrame through a callback, in order
 {
-    void Configure(VideoConfig config);           // size, bitrate, low-latency mode
-    void Encode(IFrameSurface surface, RegionSet regions, IVideoSink sink);
-    void ForceKeyframe();
+    void Encode(ICapturedFrame frame, bool keyframe);
 }
 
 public interface IInputInjector
 {
     void SetProximity(bool inRange);
     void Inject(in PenEvent penEvent);            // already mapped to the desktop by PenInput
+    void InjectMouse(PenPhase phase, double x, double y);
 }
 
 // Blocking on purpose: the input path runs on its own thread, without the thread pool in between.
@@ -127,6 +120,8 @@ public interface ITransport
 ## 4. Data flow and threading
 
 ### Frame path (host)
+
+In phase 3 the path is simpler: `VideoPipeline` encodes whole frames as HEVC. It keeps only the newest captured frame, has at most two frames in the encoder, and stops encoding while 1 MB waits for the link. `PictureSession` owns the display and the pipeline and starts them again after a failure, for example when the Mac's screens slept. The rest of this section is the target of phase 4.
 
 ```mermaid
 flowchart LR
@@ -168,22 +163,22 @@ sequenceDiagram
 
 - The client calls `requestUnbufferedDispatch()` and sends every sample, including `MotionEvent` history, as soon as it arrives.
 - The host has a dedicated input reader thread that injects directly. Nothing in this path waits on the frame path or takes its locks.
-- Mapping: tablet pixel → fraction of the virtual display → point in global desktop space. The client does the first step and undoes its own zoom and pan there (FR-28), so the host never knows about them. The host does the second step using the virtual display's current bounds (`CGDisplayBounds`), which handles mode changes and rearrangement (FR-10).
+- Mapping: tablet pixel → fraction of the virtual display → point in global desktop space. The client does the first step and undoes its own zoom, pan and rotation there (FR-28, FR-30), also in the pen's orientation, so the host never knows about them. The host does the second step using the virtual display's current bounds (`CGDisplayBounds`), which handles mode changes and rearrangement (FR-10).
 - Palm rejection (FR-16), finger drawing (FR-27) and the local hover cursor (FR-17) are handled on the tablet. The host never sees rejected touches; an accepted drawing finger is sent as mouse input, and the host injects plain mouse events for it.
 
 ### Threads
 
 | Side | Thread | Job |
 |---|---|---|
-| Host | Capture callback | Receive frames, dispatch the Metal diff |
-| Host | Codec | Classify, compress, feed VideoToolbox |
-| Host | USB writer | Write video and control messages |
+| Host | Capture callback | Receive frames, feed VideoToolbox; from phase 4 dispatch the Metal diff |
+| Host | Codec (phase 4) | Classify, compress |
+| Host | Picture | Create the display, write the picture |
 | Host | USB reader | Read pen and control messages, inject pen |
 | Host | Main (AppKit) | UI only |
 | Client | UI (Kotlin main) | Activity, pen `MotionEvent`s, write pen batches |
-| Client | Receive (C++) | Read and parse video messages, decompress tiles |
-| Client | MediaCodec callbacks | Decoded output |
-| Client | Render (C++, EGL) | Upload tiles, draw decoded video, draw cursor, present on vsync (`AChoreographer`) |
+| Client | Receive (Kotlin) | Read and parse messages, feed the decoder |
+| Client | Decoder output (C++) | Show decoded frames, report `FrameShown` |
+| Client | Render (C++, EGL; phase 4) | Upload tiles, draw decoded video, draw cursor, present on vsync (`AChoreographer`) |
 
 ## 5. Protocol
 
@@ -193,15 +188,16 @@ The full specification is [protocol.md](protocol.md). In short:
 - **Versioning:** the first exchange is `Hello { protocolVersion, appVersion, capabilities }` and `HelloAck`. A different major version ends the session with an error message shown on both sides (NFR-8). Minor versions add message types or trailing fields only; unknown message types are skipped by length.
 - **Channels:** video and control (host → client) share the bulk OUT pipe; pen and control (client → host) use the bulk IN pipe.
 - **Clock sync:** `Ping`/`Pong` with timestamps on both clocks, NTP-style, repeated every few seconds. All latency figures use synced timestamps.
-- **Message families:** session (`Hello`, `HelloAck`, `Bye`, `Error`), display (`DisplayConfig`, `FullRefresh`), frame (`FrameBegin`, `TileBatch`, `VideoData`, `FrameEnd`), input (`PenSamples`, `PenLeave`, `MouseSamples` reserved for finger drawing), control (`Ping`, `Pong`, `Stats`, `KeyframeRequest`, `Settings`).
+- **Message families:** session (`Hello`, `HelloAck`, `Bye`, `Error`), picture (`VideoStart`, `VideoData`, `FrameShown`, `KeyframeRequest`; phase 4 adds lossless tiles), input (`PenSamples`, `PenLeave`, `MouseSamples`), control (`Ping`, `Pong`).
 - **Shared test vectors:** binary examples of every message under `tests/protocol-vectors/`, checked by tests on both sides, so the C# and C++/Kotlin implementations cannot drift.
 
 ## 6. Android client
 
 - **Entry:** an accessory intent filter starts the app when the host switches the tablet into AOA mode; the app can also be opened by hand.
 - **Foreground service** of type `connectedDevice` holds the accessory file descriptor and keeps the session alive (Android 14+ rule, declared from day one).
-- **Hand-off to native:** the accessory `ParcelFileDescriptor` is passed to C++; the receive loop reads it directly. Pen writes go from Kotlin to the same descriptor's output stream.
-- **Compositor:** one persistent framebuffer texture the size of the panel. Lossless tiles are uploaded with `glTexSubImage2D`; HEVC output goes to a `SurfaceTexture` (or `AHardwareBuffer`) and is drawn into its region, about 1 ms per pass. The framebuffer is then drawn to the `SurfaceView` through the current zoom and pan transform (FR-28), with the local cursor on top.
+- **Hand-off to native:** the receive loop is in Kotlin and passes the picture data to the C++ decoder. While a frame larger than 64 KB arrives, `CoreAwake` keeps the core of the receiving thread awake ([measurements.md](measurements.md)). Pen writes go from Kotlin to the same descriptor's output stream.
+- **Picture (phase 3):** `AMediaCodec` decodes straight to a `SurfaceView`, showing the newest frame at once. Zoom scales and moves that view; the pen view on top draws the cursor. Android cannot turn a `SurfaceView`, so while the picture is turned the decoder writes to a `TextureView` instead, which the app has to draw and which therefore shows frames later.
+- **Compositor (phase 4):** one persistent framebuffer texture the size of the panel. Lossless tiles are uploaded with `glTexSubImage2D`; HEVC output goes to a `SurfaceTexture` (or `AHardwareBuffer`) and is drawn into its region, about 1 ms per pass. The framebuffer is then drawn to the `SurfaceView` through the current zoom, pan and rotation transform (FR-28, FR-30), with the local cursor on top.
 - **Decoder:** `AMediaCodec` HEVC with `KEY_LOW_LATENCY` and the vendor low-latency keys for MediaTek chips (see Moonlight-Android's decoder setup).
 - **Display:** immersive full-screen, 120 Hz requested via `Surface.setFrameRate`, sRGB output (FR-9).
 

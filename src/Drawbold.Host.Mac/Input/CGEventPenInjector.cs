@@ -74,6 +74,24 @@ public sealed partial class CGEventPenInjector : IInputInjector
         PostAndRelease(cgEvent);
     }
 
+    public void InjectMouse(PenPhase phase, double x, double y)
+    {
+        var button = phase == PenPhase.Hover ? PenButton.None : PenButton.Primary;
+        if (phase == PenPhase.Down)
+        {
+            CountClick(new PenEvent(phase, button, x, y, 1, 0, 0));
+        }
+
+        var (type, number) = MouseEvent(phase, button);
+        var cgEvent = Check(CGEventCreateMouseEvent(0, type, new CGPoint(x, y), number));
+        if (phase != PenPhase.Hover)
+        {
+            CGEventSetIntegerValueField(cgEvent, MouseClickState, _clickCount);
+        }
+
+        PostAndRelease(cgEvent);
+    }
+
     // macOS does not count clicks for injected events, and without a count nothing sees a double click.
     private void CountClick(in PenEvent down)
     {

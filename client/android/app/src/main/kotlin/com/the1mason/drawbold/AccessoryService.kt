@@ -10,14 +10,18 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.view.Display
+import android.view.Surface
 import android.view.WindowManager
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 import kotlin.concurrent.thread
 
 /** Holds the USB connection to the Mac, so that it survives leaving the app. */
@@ -53,22 +57,36 @@ class AccessoryService : Service() {
 
     private fun connect() {
         val file = open() ?: return
-        val panel = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        val awake = NativeLibrary.createCoreAwake()
+        val video = object : VideoSink by player {
+            override fun onData(data: HostMessage.VideoData) {
+                if (!data.isLast) NativeLibrary.extendCoreAwake(awake)
+                player.onData(data)
+            }
+        }
         val connection = file.use {
             ClientSession(
-                AccessorySource(it.fileDescriptor),
-                FileOutputStream(it.fileDescriptor),
-                // The screen may not have turned to landscape yet.
-                maxOf(panel.width(), panel.height()),
-                minOf(panel.width(), panel.height()),
+                AccessorySource(it.fileDescriptor), FileOutputStream(it.fileDescriptor), panel(), video,
             ) { text -> status = text }.also { connection ->
                 session = connection
                 if (stopped) connection.stop()
                 connection.run()
             }
         }
+        NativeLibrary.deleteCoreAwake(awake)
         if (session === connection) session = null
         status = DISCONNECTED
+    }
+
+    private fun panel(): Panel {
+        val bounds = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        val display = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        // The screen may not have turned to landscape yet.
+        return Panel(
+            maxOf(bounds.width(), bounds.height()),
+            minOf(bounds.width(), bounds.height()),
+            display.supportedModes.maxOf { it.refreshRate }.roundToInt(),
+        )
     }
 
     /** After a restart of the app, the old connection may need a moment to close. */
@@ -120,6 +138,22 @@ class AccessoryService : Service() {
         /** Called on background threads. */
         @Volatile
         var onStatus: ((String) -> Unit)? = null
+
+        /** Whether the picture of the Mac is on the screen. */
+        @Volatile
+        var hasPicture = false
+            private set(value) {
+                field = value
+                onPicture?.invoke(value)
+            }
+
+        /** Called on background threads. */
+        @Volatile
+        var onPicture: ((Boolean) -> Unit)? = null
+
+        private val player = VideoPlayer(::send) { hasPicture = it }
+
+        fun setSurface(surface: Surface?, isDirect: Boolean) = player.setSurface(surface, isDirect)
 
         fun send(message: ByteArray) {
             session?.send(message)

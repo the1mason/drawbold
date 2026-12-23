@@ -24,6 +24,12 @@ class ClientSessionTest {
         override fun write(byte: Int) = throw UnsupportedOperationException()
         override fun write(message: ByteArray) = toMac.put(message)
     }
+    private val pictures = LinkedBlockingQueue<String>()
+    private val video = object : VideoSink {
+        override fun onStart(start: HostMessage.VideoStart) = pictures.put("start ${start.width}")
+        override fun onData(data: HostMessage.VideoData) = pictures.put("data ${data.length}")
+        override fun onEnd() = pictures.put("end")
+    }
     private val toMac = LinkedBlockingQueue<ByteArray>()
     private lateinit var session: ClientSession
     private lateinit var runner: Thread
@@ -34,7 +40,7 @@ class ClientSessionTest {
     @Before
     fun start() {
         session = ClientSession(
-            toTablet, sink, 2800, 1752, silenceNanos = 600_000_000, statuses::put)
+            toTablet, sink, Panel(2800, 1752, 120), video, silenceNanos = 600_000_000, statuses::put)
         runner = thread { session.run() }
         expectStatus("Waiting for the Mac")
     }
@@ -88,6 +94,18 @@ class ClientSessionTest {
     }
 
     @Test
+    fun `the picture reaches the player until the session ends`() {
+        connect()
+        send(32, byteArrayOf(0xF0.toByte(), 0x0A, 0xD8.toByte(), 0x06, 120, 0))
+        send(33, ByteArray(8 + 1000))
+        send(BYE)
+
+        for (expected in listOf("start 2800", "data 1000", "end")) {
+            assertEquals(expected, pictures.poll(5, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test
     fun `silence ends the session`() {
         connect()
 
@@ -103,7 +121,7 @@ class ClientSessionTest {
 
         assertEquals(SYNC, receive().first)
         assertEquals(3, receive().first)
-        expectStatus("The Mac app speaks protocol 0.1, the tablet app 0.2; update the older one")
+        expectStatus("The Mac app speaks protocol 0.1, the tablet app 0.3; update the older one")
     }
 
     @Test
@@ -120,7 +138,7 @@ class ClientSessionTest {
 
     private fun connect(statusBefore: String? = null) {
         send(SYNC, SYNC_MAGIC)
-        send(HELLO, hello(2))
+        send(HELLO, hello(3))
         assertEquals(SYNC, receive().first)
         assertEquals(2, receive().first)
         statusBefore?.let(::expectStatus)

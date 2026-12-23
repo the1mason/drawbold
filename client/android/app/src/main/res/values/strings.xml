@@ -3,4 +3,10 @@
     <string name="app_name">Drawbold</string>
     <string name="connection_channel">Connection to the Mac</string>
     <string name="connection_running">Connected to the Mac over USB</string>
+    <string name="settings">Settings</string>
+    <string name="settings_hint">Tap with three fingers for settings</string>
+    <string name="palm_rejection">Ignore fingers while the pen is near</string>
+    <string name="finger_drawing">Draw with a finger, like a mouse</string>
+    <string name="view_lock">Lock zoom and rotation</string>
+    <string name="reset_view">Reset view</string>
 </resources>

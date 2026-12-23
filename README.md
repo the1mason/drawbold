@@ -2,7 +2,7 @@
 
 Turns a Samsung Galaxy Tab into a pen display for the Mac: a real extended display with S Pen pressure, tilt and hover, over USB.
 
-Status: phase 0, setup. Nothing to install yet.
+Status: phase 3, a working display with a lossy picture. Nothing to install yet.
 
 - [Requirements](docs/requirements.md)
 - [Roadmap](docs/roadmap.md)

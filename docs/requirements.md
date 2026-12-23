@@ -95,6 +95,8 @@ These are handled entirely in the Android app; the host needs no changes for the
 |---|---|---|
 | FR-27 | Drawing with fingers can be enabled in the Android app (off by default). A finger acts as a mouse: position and left button, no pressure or tilt. | On: a finger draws in Krita as a mouse does. Off: a finger never draws. |
 | FR-28 | The user can zoom in on the virtual display on the tablet, and pan while zoomed. This magnifies the picture on the tablet only; the Mac's display mode and resolution do not change. With finger drawing on, one finger draws and two fingers zoom and pan. | Zoom in, pan and return to 1:1; the pen still hits the exact spot under its tip at every zoom level (FR-10). |
+| FR-30 | The same two-finger gesture turns the picture to any angle. Near a quarter turn it snaps to it. Like zoom, this happens on the tablet only. | Turn, draw and turn back; lines appear under the tip and tilt keeps its direction at every angle. |
+| FR-31 | Zoom, pan and rotation can be locked in the Android app (off by default). Without the lock, a gesture that the pen interrupts right after it began is undone, because it was a hand. | Locked: a hand never moves the picture, and three fingers still open the settings. |
 
 ### Connection
 
@@ -138,4 +140,4 @@ These are handled entirely in the Android app; the host needs no changes for the
 
 ## 7. Open questions
 
-- Which `CGVirtualDisplay` modes and refresh rates work on macOS 27 (phase 3).
+- The minimum supported macOS version. The app is built for macOS 14 but was only run on macOS 27.

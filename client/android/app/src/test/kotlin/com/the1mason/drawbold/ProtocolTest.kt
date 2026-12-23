@@ -7,27 +7,46 @@ import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Checks messages against the shared examples in tests/protocol-vectors. */
 class ProtocolTest {
     @Test
     fun `host messages are read`() {
-        assertEquals(HostMessage.Hello(0, 2, "0.1.0"), read(vector("hello")))
+        assertEquals(HostMessage.Hello(0, 3, "0.1.0"), read(vector("hello")))
         assertEquals(HostMessage.Error(1, "Update the app"), read(vector("error")))
         assertEquals(HostMessage.Bye, read(vector("bye")))
         assertEquals(HostMessage.Ping(1234567890123), read(vector("ping")))
         assertEquals(HostMessage.BenchRequest(65536, 1000), read(vector("bench-request")))
+        assertEquals(HostMessage.VideoStart(2800, 1752, 120), read(vector("video-start")))
+    }
+
+    @Test
+    fun `picture data is read in place`() {
+        val data = read(vector("video-data")) as HostMessage.VideoData
+
+        assertEquals(7, data.frame)
+        assertTrue(data.isKeyframe)
+        assertTrue(data.isLast)
+        assertArrayEquals(
+            byteArrayOf(0, 0, 0, 1, 0x40), data.bytes.copyOfRange(data.offset, data.offset + data.length))
     }
 
     @Test
     fun `client messages are written`() {
-        assertArrayEquals(vector("hello-ack"), Protocol.helloAck("0.1.0-é", 2800, 1752))
+        assertArrayEquals(vector("hello-ack"), Protocol.helloAck("0.1.0-é", Panel(2800, 1752, 120)))
         assertArrayEquals(vector("error"), Protocol.error(1, "Update the app"))
         assertArrayEquals(vector("bye"), Protocol.bye())
         assertArrayEquals(vector("sync"), Protocol.sync())
         assertArrayEquals(vector("pong"), Protocol.pong(1234567890123, -5))
         assertArrayEquals(vector("pen-leave"), Protocol.penLeave(3000000))
+        assertArrayEquals(vector("keyframe-request"), Protocol.keyframeRequest())
+        assertArrayEquals(vector("frame-shown"), Protocol.frameShown(7, 1000000, 2000000))
+        assertArrayEquals(
+            vector("mouse-samples"),
+            Protocol.mouseSamples(listOf(MouseSample(1000000, 0.25f, 0.75f, true), MouseSample(2000000, 1f, 0f, false))),
+        )
         assertArrayEquals(
             vector("pen-samples"),
             Protocol.penSamples(
